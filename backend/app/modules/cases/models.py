@@ -8,11 +8,11 @@ from sqlalchemy import (
     String,
     Text,
     Uuid,
+    ForeignKey,
     func,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
-
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 
@@ -75,4 +75,40 @@ class Case(Base):
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+    messages: Mapped[list["Message"]] = relationship(
+    back_populates="case",
+    cascade="all, delete-orphan",
+    
+    )
+    
+class Message(Base):
+    __tablename__ = "messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+
+    case_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("cases.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+
+    content: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    case: Mapped["Case"] = relationship(
+        back_populates="messages",
     )
