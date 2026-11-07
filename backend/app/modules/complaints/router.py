@@ -19,6 +19,7 @@ from app.modules.complaints.service import (
     get_complaints,
     update_complaint,
 )
+from app.modules.jurisdiction.service import resolve_and_attach_to_complaint
 
 router = APIRouter(
     prefix="/complaints",
@@ -92,3 +93,16 @@ def approve_complaint_endpoint(
 ):
     """Record explicit citizen sign-off on the complaint draft."""
     return approve_complaint(db, current_user, complaint_id, payload)
+
+
+@router.post(
+    "/{complaint_id}/resolve-authority",
+    response_model=ComplaintResponse,
+)
+def resolve_complaint_authority_endpoint(
+    complaint_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Deterministically resolve and attach the responsible authority to the citizen's complaint."""
+    return resolve_and_attach_to_complaint(db, current_user, complaint_id)

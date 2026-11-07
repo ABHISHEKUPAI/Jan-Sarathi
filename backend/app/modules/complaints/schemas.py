@@ -62,6 +62,8 @@ class ComplaintResponse(BaseModel):
     language_code: str
     location_address: str | None
     location_ward: str | None
+    authority_id: UUID | None = None
+    channel_id: UUID | None = None
     status: ComplaintStatus
     approved_at: datetime | None
     created_at: datetime

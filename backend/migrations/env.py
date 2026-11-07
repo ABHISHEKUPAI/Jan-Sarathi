@@ -10,6 +10,12 @@ from app.db.base import Base
 from app.modules.auth.models import User  # noqa: F401
 from app.modules.cases.models import Case, Message  # noqa: F401
 from app.modules.complaints.models import Complaint  # noqa: F401
+from app.modules.jurisdiction.models import (  # noqa: F401
+    Authority,
+    AuthorityResponsibility,
+    ComplaintChannel,
+    Jurisdiction,
+)
 
 config = context.config
 

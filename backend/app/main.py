@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from app.modules.auth.router import router as auth_router
 from app.modules.cases.router import router as cases_router
 from app.modules.complaints.router import router as complaints_router
+from app.modules.jurisdiction.router import router as jurisdiction_router
 
 app = FastAPI(
     title="JanSaarthi API",
@@ -33,5 +34,10 @@ app.include_router(
 
 app.include_router(
     complaints_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    jurisdiction_router,
     prefix="/api/v1",
 )

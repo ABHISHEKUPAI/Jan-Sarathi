@@ -22,6 +22,7 @@ from app.db.base import Base
 if TYPE_CHECKING:
     from app.modules.auth.models import User
     from app.modules.cases.models import Case
+    from app.modules.jurisdiction.models import Authority, ComplaintChannel
 
 
 class ComplaintStatus(str, Enum):
@@ -88,6 +89,20 @@ class Complaint(Base):
         nullable=True,
     )
 
+    authority_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("authorities.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    channel_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("complaint_channels.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
     status: Mapped[ComplaintStatus] = mapped_column(
         SAEnum(
             ComplaintStatus,
@@ -127,3 +142,6 @@ class Complaint(Base):
     )
 
     user: Mapped["User"] = relationship()
+
+    authority: Mapped["Authority | None"] = relationship()
+    channel: Mapped["ComplaintChannel | None"] = relationship()
