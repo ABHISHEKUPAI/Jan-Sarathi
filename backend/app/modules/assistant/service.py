@@ -58,13 +58,22 @@ def process_citizen_turn(
         ComplaintStatus.SUBMITTED,
         ComplaintStatus.CLOSED,
     ):
-        reply_text = (
-            f"The formal complaint for this case ({existing_complaint.category or 'Grievance'}) has already been "
-            f"approved with status '{existing_complaint.status.value}'. "
-            "Further automated draft modifications are locked to preserve audit integrity. "
-            "You can track the progress of your grievance via Rajasthan Sampark Helpline 181 "
-            "or the Jaipur Samadhan portal."
-        )
+        if existing_complaint.status == ComplaintStatus.SUBMITTED:
+            reply_text = (
+                f"Your formal complaint for {existing_complaint.category or 'Grievance'} has been "
+                f"officially submitted under Grievance ID '{existing_complaint.external_grievance_id}'. "
+                f"Assigned to {existing_complaint.assigned_officer_tier or 'the nodal officer'}. "
+                "Further automated draft modifications are locked to preserve audit integrity. "
+                "You can track the live status or lodge a 181 Reminder if resolution is delayed."
+            )
+        else:
+            reply_text = (
+                f"The formal complaint for this case ({existing_complaint.category or 'Grievance'}) has already been "
+                f"approved with status '{existing_complaint.status.value}'. "
+                "Further automated draft modifications are locked to preserve audit integrity. "
+                "You can track the progress of your grievance via Rajasthan Sampark Helpline 181 "
+                "or the Jaipur Samadhan portal."
+            )
         assistant_msg = Message(case_id=case.id, content=reply_text)
         db.add(assistant_msg)
         db.commit()

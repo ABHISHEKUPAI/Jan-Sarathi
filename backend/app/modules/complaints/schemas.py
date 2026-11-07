@@ -66,5 +66,13 @@ class ComplaintResponse(BaseModel):
     channel_id: UUID | None = None
     status: ComplaintStatus
     approved_at: datetime | None
+    external_grievance_id: str | None = None
+    submitted_at: datetime | None = None
+    expected_resolution_days: int | None = None
+    expected_completion_date: datetime | None = None
+    escalation_level: int = 0
+    escalated_at: datetime | None = None
+    reminder_count: int = 0
+    assigned_officer_tier: str | None = None
     created_at: datetime
     updated_at: datetime
