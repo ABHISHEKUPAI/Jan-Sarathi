@@ -1,6 +1,7 @@
 
 from fastapi import FastAPI
 
+from app.modules.assistant.router import router as assistant_router
 from app.modules.auth.router import router as auth_router
 from app.modules.cases.router import router as cases_router
 from app.modules.complaints.router import router as complaints_router
@@ -45,5 +46,10 @@ app.include_router(
 
 app.include_router(
     knowledge_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    assistant_router,
     prefix="/api/v1",
 )
