@@ -1,0 +1,129 @@
+import uuid
+from datetime import datetime
+from enum import Enum
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    Uuid,
+    func,
+    text,
+)
+from sqlalchemy import (
+    Enum as SAEnum,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.modules.auth.models import User
+    from app.modules.cases.models import Case
+
+
+class ComplaintStatus(str, Enum):
+    DRAFT = "draft"
+    AWAITING_APPROVAL = "awaiting_approval"
+    APPROVED = "approved"
+    SUBMITTED = "submitted"
+    CLOSED = "closed"
+    REJECTED = "rejected"
+
+
+class Complaint(Base):
+    __tablename__ = "complaints"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+
+    case_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("cases.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+
+    category: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    description_original: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+
+    description_draft: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    language_code: Mapped[str] = mapped_column(
+        String(10),
+        nullable=False,
+        default="hi",
+        server_default=text("'hi'"),
+    )
+
+    location_address: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+
+    location_ward: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True,
+    )
+
+    status: Mapped[ComplaintStatus] = mapped_column(
+        SAEnum(
+            ComplaintStatus,
+            name="complaint_status",
+            native_enum=False,
+            create_constraint=True,
+            validate_strings=True,
+            values_callable=lambda enum_cls: [
+                member.value for member in enum_cls
+            ],
+        ),
+        nullable=False,
+        default=ComplaintStatus.DRAFT,
+        server_default=text("'draft'"),
+    )
+
+    approved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+    case: Mapped["Case"] = relationship(
+        back_populates="complaints",
+    )
+
+    user: Mapped["User"] = relationship()

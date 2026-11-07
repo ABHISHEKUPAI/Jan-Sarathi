@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.cases.models import CaseStatus
 
+
 class CaseCreate(BaseModel):
     """Schema for creating a new citizen case."""
 
@@ -56,6 +57,7 @@ class CaseResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    user_id: UUID | None = None
     title: str
     service_type: str
     description: str | None

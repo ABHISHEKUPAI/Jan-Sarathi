@@ -1,19 +1,27 @@
-from datetime import datetime 
 import uuid
+from datetime import datetime
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     DateTime,
-    Enum as SAEnum,
+    ForeignKey,
     String,
     Text,
     Uuid,
-    ForeignKey,
     func,
     text,
 )
+from sqlalchemy import (
+    Enum as SAEnum,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.modules.auth.models import User
+    from app.modules.complaints.models import Complaint
 
 
 class CaseStatus(str, Enum):
@@ -26,6 +34,17 @@ class CaseStatus(str, Enum):
 
 class Case(Base):
     __tablename__ = "cases"
+
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
+
+    user: Mapped["User | None"] = relationship(
+        back_populates="cases",
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True),
@@ -78,9 +97,13 @@ class Case(Base):
     )
 
     messages: Mapped[list["Message"]] = relationship(
-    back_populates="case",
-    cascade="all, delete-orphan",
-    
+        back_populates="case",
+        cascade="all, delete-orphan",
+    )
+
+    complaints: Mapped[list["Complaint"]] = relationship(
+        back_populates="case",
+        cascade="all, delete-orphan",
     )
     
 class Message(Base):

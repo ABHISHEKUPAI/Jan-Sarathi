@@ -13,9 +13,12 @@ dependencies = [
     "uvicorn[standard]",
     "pydantic",
     "pydantic-settings",
+    "email-validator>=2.0.0",
     "sqlalchemy",
     "alembic",
     "psycopg[binary]",
+    "pwdlib[argon2]>=0.2.0",
+    "pyjwt>=2.8.0",
 ]
 
 [project.optional-dependencies]
@@ -32,3 +35,8 @@ include = ["app*"]
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint]
+ignore = [
+    "B008",  # Allow FastAPI Depends() in function parameters
+]

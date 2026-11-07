@@ -1,13 +1,14 @@
 
 from fastapi import FastAPI
 
+from app.modules.auth.router import router as auth_router
 from app.modules.cases.router import router as cases_router
-
+from app.modules.complaints.router import router as complaints_router
 
 app = FastAPI(
-    title="CivicOS API",
-    description="A multilingual citizen government workflow platform",
-    version="0.1.0",
+    title="JanSaarthi API",
+    description="Nationwide citizen-government assistance platform with state-aware knowledge and verified government workflows",
+    version="0.2.0",
 )
 
 
@@ -15,12 +16,22 @@ app = FastAPI(
 def health_check():
     return {
         "status": "healthy",
-        "application": "CivicOS",
-        "version": "0.1.0",
+        "application": "JanSaarthi",
+        "version": "0.2.0",
     }
 
 
 app.include_router(
     cases_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    auth_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    complaints_router,
     prefix="/api/v1",
 )

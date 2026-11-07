@@ -1,0 +1,68 @@
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.modules.complaints.models import ComplaintStatus
+
+
+class ComplaintCreate(BaseModel):
+    """Schema for creating a new complaint draft linked to a case."""
+
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        extra="forbid",
+    )
+
+    case_id: UUID
+    category: str | None = Field(default=None, max_length=100)
+    description_original: str = Field(min_length=1, max_length=5000)
+    description_draft: str | None = Field(default=None, max_length=5000)
+    language_code: str = Field(default="hi", min_length=2, max_length=10)
+    location_address: str | None = Field(default=None, max_length=500)
+    location_ward: str | None = Field(default=None, max_length=100)
+
+
+class ComplaintUpdate(BaseModel):
+    """Schema for updating an existing complaint draft before approval."""
+
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        extra="forbid",
+    )
+
+    category: str | None = Field(default=None, max_length=100)
+    description_draft: str | None = Field(default=None, max_length=5000)
+    location_address: str | None = Field(default=None, max_length=500)
+    location_ward: str | None = Field(default=None, max_length=100)
+
+
+class ComplaintApprove(BaseModel):
+    """Schema for citizen approval of a complaint draft."""
+
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        extra="forbid",
+    )
+
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class ComplaintResponse(BaseModel):
+    """Schema for returning structured complaint information."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    case_id: UUID
+    user_id: UUID
+    category: str | None
+    description_original: str
+    description_draft: str | None
+    language_code: str
+    location_address: str | None
+    location_ward: str | None
+    status: ComplaintStatus
+    approved_at: datetime | None
+    created_at: datetime
+    updated_at: datetime

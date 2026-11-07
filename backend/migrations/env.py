@@ -7,7 +7,9 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 from app.db.base import Base
-from app.modules.cases.models import Case  # Register the Case model
+from app.modules.auth.models import User  # noqa: F401
+from app.modules.cases.models import Case, Message  # noqa: F401
+from app.modules.complaints.models import Complaint  # noqa: F401
 
 config = context.config
 

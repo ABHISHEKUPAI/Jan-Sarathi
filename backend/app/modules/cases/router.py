@@ -1,4 +1,3 @@
-
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -6,9 +5,16 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.modules.cases.models import Case ,Message
-from app.modules.cases.schemas import CaseCreate, CaseResponse, CaseUpdate,MessageCreate,MessageResponse
-
+from app.modules.auth.dependencies import get_current_user
+from app.modules.auth.models import User
+from app.modules.cases.models import Case, Message
+from app.modules.cases.schemas import (
+    CaseCreate,
+    CaseResponse,
+    CaseUpdate,
+    MessageCreate,
+    MessageResponse,
+)
 
 router = APIRouter(
     prefix="/cases",
@@ -24,11 +30,13 @@ router = APIRouter(
 def create_case(
     payload: CaseCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     case = Case(
         title=payload.title,
         service_type=payload.service_type,
         description=payload.description,
+        user_id=current_user.id,
     )
 
     db.add(case)
@@ -44,8 +52,13 @@ def create_case(
 )
 def get_cases(
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    statement = select(Case).order_by(Case.created_at.desc())
+    statement = (
+        select(Case)
+        .where(Case.user_id == current_user.id)
+        .order_by(Case.created_at.desc())
+    )
     cases = db.scalars(statement).all()
 
     return cases
@@ -58,16 +71,18 @@ def get_cases(
 def get_case(
     case_id: UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     case = db.get(Case, case_id)
 
-    if case is None:
+    if case is None or case.user_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Case not found",
         )
 
     return case
+
 
 @router.patch(
     "/{case_id}",
@@ -77,10 +92,11 @@ def update_case(
     case_id: UUID,
     payload: CaseUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     case = db.get(Case, case_id)
 
-    if case is None:
+    if case is None or case.user_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Case not found",
@@ -96,6 +112,7 @@ def update_case(
 
     return case
 
+
 @router.post(
     "/{case_id}/messages",
     response_model=MessageResponse,
@@ -105,10 +122,11 @@ def create_message(
     case_id: UUID,
     payload: MessageCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     case = db.get(Case, case_id)
 
-    if case is None:
+    if case is None or case.user_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Case not found",
@@ -125,6 +143,7 @@ def create_message(
 
     return message
 
+
 @router.get(
     "/{case_id}/messages",
     response_model=list[MessageResponse],
@@ -132,10 +151,11 @@ def create_message(
 def get_messages(
     case_id: UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     case = db.get(Case, case_id)
 
-    if case is None:
+    if case is None or case.user_id != current_user.id:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Case not found",

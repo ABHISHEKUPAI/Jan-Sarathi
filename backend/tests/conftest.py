@@ -1,6 +1,5 @@
 
 import pytest
-
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
@@ -72,3 +71,36 @@ def client(test_engine):
 
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture
+def auth_headers(client):
+    # Register a test user.
+    register_response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Test User",
+            "email": "caseuser@example.com",
+            "password": "securepassword123",
+        },
+    )
+
+    assert register_response.status_code == 201
+
+    # Log in and obtain an access token.
+    login_response = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "caseuser@example.com",
+            "password": "securepassword123",
+        },
+    )
+
+    assert login_response.status_code == 200
+
+    token = login_response.json()["access_token"]
+
+    # Return the authorization header.
+    return {
+        "Authorization": f"Bearer {token}",
+    }
