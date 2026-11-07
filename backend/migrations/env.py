@@ -16,6 +16,10 @@ from app.modules.jurisdiction.models import (  # noqa: F401
     ComplaintChannel,
     Jurisdiction,
 )
+from app.modules.knowledge.models import (  # noqa: F401
+    DocumentChunk,
+    GovernmentDocument,
+)
 
 config = context.config
 

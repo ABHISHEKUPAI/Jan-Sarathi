@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.core.config import settings
 from app.db.base import Base
 from app.db.session import get_db
+from app.knowledge_ingestion.index import ingest_all_approved_sources
 from app.main import app
 from app.modules.jurisdiction.seed_data import seed_jaipur_registry
 
@@ -38,9 +39,10 @@ def test_engine():
         # Create all registered SQLAlchemy tables.
         Base.metadata.create_all(bind=engine)
 
-        # Seed verified jurisdiction and authority registry for testing.
+        # Seed verified jurisdiction, authority registry and knowledge corpus for testing.
         with Session(engine) as session:
             seed_jaipur_registry(session)
+            ingest_all_approved_sources(session)
 
         yield engine
 
