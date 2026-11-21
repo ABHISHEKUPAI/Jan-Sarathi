@@ -9,6 +9,7 @@ from app.modules.complaints.router import router as complaints_router
 from app.modules.dispatch.router import router as dispatch_router
 from app.modules.jurisdiction.router import router as jurisdiction_router
 from app.modules.knowledge.router import router as knowledge_router
+from app.modules.voice.router import router as voice_router
 
 app = FastAPI(
     title="JanSaarthi API",
@@ -67,5 +68,10 @@ app.include_router(
 
 app.include_router(
     assistant_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    voice_router,
     prefix="/api/v1",
 )
