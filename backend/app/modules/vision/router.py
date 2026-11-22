@@ -1,0 +1,81 @@
+"""API Router for computer vision evidence analysis."""
+
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from sqlalchemy.orm import Session
+
+from app.agents.service import execute_agentic_case_turn
+from app.db.session import get_db
+from app.modules.auth.dependencies import get_current_user
+from app.modules.auth.models import User
+from app.modules.cases.models import Case
+from app.modules.vision.schemas import ImageQualityAssessment
+from app.modules.vision.service import assess_image_quality
+
+router = APIRouter(tags=["Evidence & Computer Vision"])
+
+
+@router.post(
+    "/vision/assess-quality",
+    response_model=ImageQualityAssessment,
+    summary="Validate image sharpness, illumination, and EXIF metadata using OpenCV",
+)
+async def assess_image_endpoint(
+    image_file: UploadFile = File(..., description="Evidence image file in JPG or PNG format"),
+) -> ImageQualityAssessment:
+    """Pre-flight quality validation for civic evidence photos."""
+    content = await image_file.read()
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded image file is empty",
+        )
+
+    assessment = assess_image_quality(content)
+    return assessment
+
+
+@router.post(
+    "/cases/{case_id}/evidence",
+    response_model=ImageQualityAssessment,
+    summary="Upload and inspect evidence photo attached to a case",
+)
+async def upload_case_evidence(
+    case_id: UUID,
+    image_file: UploadFile = File(..., description="Photograph of the civic problem"),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ImageQualityAssessment:
+    """Uploads evidence for an active citizen case and performs OpenCV quality pre-check."""
+    case = db.get(Case, case_id)
+    if case is None or case.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Case not found",
+        )
+
+    content = await image_file.read()
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded image file is empty",
+        )
+
+    assessment = assess_image_quality(content)
+
+    # Pass evidence into LangGraph StateGraph turn to assess quality & extract metadata
+    turn_input = (
+        f"[फ़ोटो साक्ष्य संलग्न]: {image_file.filename}"
+        if getattr(current_user, "preferred_language", "hi") == "hi"
+        else f"[Photo Evidence Attached]: {image_file.filename}"
+    )
+    execute_agentic_case_turn(
+        db=db,
+        user=current_user,
+        case_id=case_id,
+        user_input=turn_input,
+        raw_media_bytes=content,
+    )
+
+    return assessment

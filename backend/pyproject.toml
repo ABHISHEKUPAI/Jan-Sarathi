@@ -22,6 +22,8 @@ dependencies = [
     "langgraph>=1.2.0",
     "faster-whisper>=1.2.0",
     "python-multipart>=0.0.34",
+    "opencv-python-headless>=4.10.0",
+    "pillow>=10.0.0",
 ]
 
 [project.optional-dependencies]

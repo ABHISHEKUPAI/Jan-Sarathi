@@ -32,6 +32,12 @@ class JanSarathiGraphState(TypedDict, total=False):
     ambiguity_options: list[str]
     active_corridor: str | None
 
+    # Evidence Quality & Computer Vision
+    raw_media_bytes: bytes | None
+    has_evidence: bool
+    evidence_status: str | None  # "valid" | "blurry" | "too_dark" | "rejected"
+    evidence_quality: dict[str, Any] | None
+
     # Government Authority & Jurisdiction
     jurisdiction_resolved: bool
     authority_id: str | None
