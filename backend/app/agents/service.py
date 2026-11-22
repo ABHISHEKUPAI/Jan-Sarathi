@@ -1,5 +1,6 @@
 """High-level service orchestrator for Jan Sarathi LangGraph agent runs."""
 
+from datetime import datetime, timezone
 from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -97,6 +98,14 @@ def execute_agentic_case_turn(
             if complaint.status == ComplaintStatus.DRAFT:
                 complaint.status = ComplaintStatus.AWAITING_APPROVAL
 
+        if final_state.get("payload_checksum_sha256"):
+            complaint.payload_checksum_sha256 = final_state["payload_checksum_sha256"]
+
+        if final_state.get("citizen_approved") and not complaint.approved_at:
+            complaint.approved_at = datetime.now(timezone.utc)
+            if complaint.status == ComplaintStatus.AWAITING_APPROVAL:
+                complaint.status = ComplaintStatus.APPROVED
+
         if final_state.get("expected_days"):
             complaint.expected_resolution_days = final_state["expected_days"]
 
@@ -106,6 +115,7 @@ def execute_agentic_case_turn(
         if final_state.get("external_grievance_id"):
             complaint.external_grievance_id = final_state["external_grievance_id"]
             complaint.status = ComplaintStatus.SUBMITTED
+            complaint.submitted_at = datetime.now(timezone.utc)
 
     db.commit()
 

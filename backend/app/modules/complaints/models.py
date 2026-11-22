@@ -125,6 +125,11 @@ class Complaint(Base):
         nullable=True,
     )
 
+    payload_checksum_sha256: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+    )
+
     external_grievance_id: Mapped[str | None] = mapped_column(
         String(50),
         unique=True,

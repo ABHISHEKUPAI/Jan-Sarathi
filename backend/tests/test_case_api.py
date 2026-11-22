@@ -360,3 +360,117 @@ def test_unowned_case_returns_404(client, auth_headers, test_engine):
         headers=auth_headers,
     )
     assert patch_res.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Human-In-The-Loop Approval Gateway Tests
+# ---------------------------------------------------------------------------
+
+
+def test_case_approve_no_draft(client, auth_headers):
+    """POST /api/v1/cases/{case_id}/approve should return 400 when no complaint draft exists."""
+    case_res = client.post(
+        "/api/v1/cases",
+        json={"title": "Empty Case", "service_type": "grievance"},
+        headers=auth_headers,
+    )
+    assert case_res.status_code == 201
+    case_id = case_res.json()["id"]
+
+    fake_hash = "a" * 64
+    approve_res = client.post(
+        f"/api/v1/cases/{case_id}/approve",
+        json={"payload_checksum_sha256": fake_hash},
+        headers=auth_headers,
+    )
+    assert approve_res.status_code == 400
+    assert "No formulated complaint draft found" in approve_res.json()["detail"]
+
+
+def test_case_approve_checksum_mismatch(client, auth_headers, test_engine):
+    """POST /api/v1/cases/{case_id}/approve should reject with 409 if checksum does not match."""
+    from app.modules.complaints.models import Complaint, ComplaintStatus
+
+    case_res = client.post(
+        "/api/v1/cases",
+        json={"title": "Draft Case", "service_type": "grievance"},
+        headers=auth_headers,
+    )
+    case_id = uuid.UUID(case_res.json()["id"])
+    user_id = uuid.UUID(case_res.json()["user_id"])
+
+    expected_hash = "b" * 64
+    with Session(test_engine) as db:
+        c = Complaint(
+            case_id=case_id,
+            user_id=user_id,
+            description_original="स्ट्रीटलाइट बंद है",
+            description_draft="सेवा में, नोडल अधिकारी...",
+            payload_checksum_sha256=expected_hash,
+            status=ComplaintStatus.AWAITING_APPROVAL,
+        )
+        db.add(c)
+        db.commit()
+
+    wrong_hash = "c" * 64
+    approve_res = client.post(
+        f"/api/v1/cases/{case_id}/approve",
+        json={"payload_checksum_sha256": wrong_hash},
+        headers=auth_headers,
+    )
+    assert approve_res.status_code == 409
+    assert "Payload checksum mismatch" in approve_res.json()["detail"]
+
+
+def test_case_approve_success_and_dispatch(client, auth_headers, test_engine):
+    """Complete Human-In-The-Loop flow: draft formulated, checksum verified, approved, dispatched."""
+    from app.agents.service import execute_agentic_case_turn
+    from app.modules.complaints.models import Complaint, ComplaintStatus
+
+    case_res = client.post(
+        "/api/v1/cases",
+        json={"title": "Streetlight Issue", "service_type": "grievance"},
+        headers=auth_headers,
+    )
+    case_id = uuid.UUID(case_res.json()["id"])
+    user_id = uuid.UUID(case_res.json()["user_id"])
+
+    with Session(test_engine) as db:
+        user = db.get(User, user_id)
+        # Execute turn with complete complaint details to generate formulated draft & checksum
+        turn1 = execute_agentic_case_turn(
+            db=db,
+            user=user,
+            case_id=case_id,
+            user_input="स्ट्रीटलाइट खराब है मालवीय नगर वार्ड 74",
+        )
+        assert turn1["requires_approval"] is True
+        approval_hash = turn1["approval_hash"]
+        assert approval_hash is not None
+
+    # Call approval gateway endpoint with verified checksum
+    approve_res = client.post(
+        f"/api/v1/cases/{case_id}/approve",
+        json={
+            "payload_checksum_sha256": approval_hash,
+            "notes": "Verified at site location",
+        },
+        headers=auth_headers,
+    )
+    assert approve_res.status_code == 200
+    data = approve_res.json()
+    assert data["approved"] is True
+    assert data["status"] == "submitted"
+    assert data["external_grievance_id"] is not None
+    assert "JMC" in data["external_grievance_id"] or "SAM" in data["external_grievance_id"] or "RJ" in data["external_grievance_id"]
+    assert data["payload_checksum_sha256"] == approval_hash
+
+    # Verify database state has transitioned to submitted with timestamps
+    with Session(test_engine) as db:
+        complaint = db.scalar(select(Complaint).where(Complaint.case_id == case_id))
+        assert complaint is not None
+        assert complaint.status == ComplaintStatus.SUBMITTED
+        assert complaint.approved_at is not None
+        assert complaint.submitted_at is not None
+        assert complaint.external_grievance_id == data["external_grievance_id"]
+

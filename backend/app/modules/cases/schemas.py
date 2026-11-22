@@ -87,3 +87,36 @@ class MessageResponse(BaseModel):
     case_id: UUID
     content: str
     created_at: datetime
+
+
+class CaseApprovalRequest(BaseModel):
+    """Schema for human-in-the-loop explicit citizen approval."""
+
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        extra="forbid",
+    )
+
+    payload_checksum_sha256: str = Field(
+        ...,
+        min_length=64,
+        max_length=64,
+        description="Canonical SHA-256 hash of the formulated complaint presented to the citizen",
+    )
+    notes: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Optional citizen remarks or consent acknowledgement",
+    )
+
+
+class CaseApprovalResponse(BaseModel):
+    """Schema for returning case approval and dispatch outcome."""
+
+    case_id: UUID
+    complaint_id: UUID | None
+    status: str
+    approved: bool
+    payload_checksum_sha256: str
+    external_grievance_id: str | None
+    reply_message: str

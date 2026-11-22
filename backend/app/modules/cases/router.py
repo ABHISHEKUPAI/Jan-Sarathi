@@ -9,12 +9,15 @@ from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
 from app.modules.cases.models import Case, Message
 from app.modules.cases.schemas import (
+    CaseApprovalRequest,
+    CaseApprovalResponse,
     CaseCreate,
     CaseResponse,
     CaseUpdate,
     MessageCreate,
     MessageResponse,
 )
+from app.modules.complaints.models import Complaint
 
 router = APIRouter(
     prefix="/cases",
@@ -170,3 +173,74 @@ def get_messages(
     messages = db.scalars(statement).all()
 
     return messages
+
+
+@router.post(
+    "/{case_id}/approve",
+    response_model=CaseApprovalResponse,
+    summary="Human-in-the-loop cryptographic consent and dispatch unblocking",
+)
+def approve_case_endpoint(
+    case_id: UUID,
+    payload: CaseApprovalRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> CaseApprovalResponse:
+    """Explicit citizen authorization gate requiring SHA-256 payload checksum match before submission."""
+    case = db.get(Case, case_id)
+    if case is None or case.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Case not found",
+        )
+
+    complaint = db.scalar(
+        select(Complaint)
+        .where(Complaint.case_id == case.id)
+        .order_by(Complaint.created_at.desc())
+    )
+
+    if not complaint or not complaint.description_draft:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No formulated complaint draft found on this case awaiting approval.",
+        )
+
+    # Checksum validation: Ensure citizen is approving the exact reviewed draft
+    if (
+        complaint.payload_checksum_sha256
+        and payload.payload_checksum_sha256 != complaint.payload_checksum_sha256
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Payload checksum mismatch. The complaint content has changed since you reviewed it. Please review the updated draft.",
+        )
+
+    # Execute LangGraph turn with explicit citizen approval
+    from app.agents.service import execute_agentic_case_turn
+
+    approval_note = f"[नागरिक अनुमोदन] सहमति प्रदान की गई (Checksum: {payload.payload_checksum_sha256[:8]})"
+    if payload.notes:
+        approval_note += f" - {payload.notes}"
+
+    turn_result = execute_agentic_case_turn(
+        db=db,
+        user=current_user,
+        case_id=case.id,
+        user_input=approval_note,
+        citizen_approved=True,
+    )
+
+    db.refresh(complaint)
+
+    return CaseApprovalResponse(
+        case_id=case.id,
+        complaint_id=complaint.id,
+        status=complaint.status.value,
+        approved=True,
+        payload_checksum_sha256=payload.payload_checksum_sha256,
+        external_grievance_id=turn_result.get("external_grievance_id"),
+        reply_message=turn_result.get(
+            "reply_message", "आपकी शिकायत आधिकारिक रूप से दर्ज कर ली गई है।"
+        ),
+    )
