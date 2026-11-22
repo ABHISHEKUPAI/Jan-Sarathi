@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 from PIL import ExifTags, Image
 
-from app.modules.vision.schemas import ImageQualityAssessment
+from app.modules.vision.schemas import CivicDefectVerification, ImageQualityAssessment
 
 logger = logging.getLogger(__name__)
 
@@ -194,4 +194,201 @@ def assess_image_quality(image_bytes: bytes) -> ImageQualityAssessment:
         quality_verdict=verdict,
         citizen_guidance_hi=guidance_hi,
         citizen_guidance_en=guidance_en,
+    )
+
+
+def verify_civic_defect(
+    image_bytes: bytes,
+    category: str | None = None,
+) -> CivicDefectVerification:
+    """Analyze photographic evidence for civic defect visual patterns."""
+    if not image_bytes:
+        return CivicDefectVerification(
+            category=category,
+            defect_detected=False,
+            confidence_score=0.0,
+            detected_category=None,
+            verification_verdict="INVALID_IMAGE",
+            visual_features={},
+            explanation_hi="अपलोड की गई फ़ाइल खाली या अमान्य है।",
+            explanation_en="Uploaded image is empty or invalid.",
+        )
+
+    np_arr = np.frombuffer(image_bytes, np.uint8)
+    img_bgr = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+    if img_bgr is None:
+        return CivicDefectVerification(
+            category=category,
+            defect_detected=False,
+            confidence_score=0.0,
+            detected_category=None,
+            verification_verdict="INVALID_FORMAT",
+            visual_features={},
+            explanation_hi="छवि प्रारूप असमर्थित है।",
+            explanation_en="Unsupported image format.",
+        )
+
+    h, w = img_bgr.shape[:2]
+    # Resize to canonical processing size for fast, consistent computation
+    scale = min(1.0, 400.0 / max(h, w))
+    if scale < 1.0:
+        proc_img = cv2.resize(
+            img_bgr,
+            (int(w * scale), int(h * scale)),
+            interpolation=cv2.INTER_AREA,
+        )
+    else:
+        proc_img = img_bgr
+
+    ph, pw = proc_img.shape[:2]
+    total_px = ph * pw
+
+    gray = cv2.cvtColor(proc_img, cv2.COLOR_BGR2GRAY)
+    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+
+    # 1. Edge & Contour extraction
+    edges = cv2.Canny(blurred, 40, 130)
+    edge_density = float(np.count_nonzero(edges) / total_px)
+
+    contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    sig_contours = [c for c in contours if cv2.contourArea(c) > 15]
+    contour_count = len(sig_contours)
+
+    # 2. Vertical Structure detection (Poles / Posts)
+    sobel_x = cv2.Sobel(gray, cv2.CV_64F, 1, 0, ksize=3)
+    sobel_y = cv2.Sobel(gray, cv2.CV_64F, 0, 1, ksize=3)
+    mean_gx = float(np.mean(np.abs(sobel_x)))
+    mean_gy = float(np.mean(np.abs(sobel_y))) + 1e-6
+    vertical_ratio = float(mean_gx / mean_gy)
+
+    lines = cv2.HoughLinesP(edges, 1, np.pi / 180, threshold=35, minLineLength=25, maxLineGap=10)
+    vertical_lines = 0
+    if lines is not None:
+        for line in lines:
+            pts = line.ravel()
+            if len(pts) >= 4:
+                x1, y1, x2, y2 = int(pts[0]), int(pts[1]), int(pts[2]), int(pts[3])
+                dx = abs(x2 - x1)
+                dy = abs(y2 - y1)
+                if dy > 1.8 * dx:
+                    vertical_lines += 1
+
+    # 3. HSV Color Space Analysis (Asphalt, Chromatic Entropy, Skin detection)
+    hsv = cv2.cvtColor(proc_img, cv2.COLOR_BGR2HSV)
+    h_ch, s_ch, v_ch = hsv[:, :, 0], hsv[:, :, 1], hsv[:, :, 2]
+
+    # Asphalt / Pavement: Neutral saturation, low/mid luminance
+    asphalt_mask = (s_ch < 60) & (v_ch >= 30) & (v_ch <= 185)
+    asphalt_ratio = float(np.count_nonzero(asphalt_mask) / total_px)
+
+    # Chromatic diversity (Garbage / Debris)
+    colored_pixels = s_ch > 35
+    if np.count_nonzero(colored_pixels) > (0.04 * total_px):
+        color_diversity = float(min(1.0, float(np.std(h_ch[colored_pixels])) / 45.0))
+    else:
+        color_diversity = 0.05
+
+    # Human skin detection (Anti-selfie / portrait filter)
+    skin_mask = (h_ch >= 0) & (h_ch <= 25) & (s_ch >= 40) & (s_ch <= 180) & (v_ch >= 60)
+    skin_ratio = float(np.count_nonzero(skin_mask) / total_px)
+
+    visual_features = {
+        "edge_density": round(edge_density, 4),
+        "contour_count": contour_count,
+        "vertical_ratio": round(vertical_ratio, 2),
+        "vertical_lines": vertical_lines,
+        "asphalt_ratio": round(asphalt_ratio, 3),
+        "color_diversity": round(color_diversity, 3),
+        "skin_ratio": round(skin_ratio, 3),
+    }
+
+    # Anti-Selfie / Irrelevant Scene Check
+    if skin_ratio > 0.45:
+        return CivicDefectVerification(
+            category=category,
+            defect_detected=False,
+            confidence_score=0.15,
+            detected_category=None,
+            verification_verdict="MISMATCH",
+            visual_features=visual_features,
+            explanation_hi="तस्वीर में नागरिक समस्या के बजाय व्यक्ति/पोर्ट्रेट दिखाई दे रहा है। कृपया समस्या स्थल की फ़ोटो लें।",
+            explanation_en="Photo appears to be a personal portrait rather than civic infrastructure.",
+        )
+
+    # Insufficient visual signals check (Uniform wall / blank sheet)
+    if edge_density < 0.003 and contour_count < 2:
+        return CivicDefectVerification(
+            category=category,
+            defect_detected=False,
+            confidence_score=0.10,
+            detected_category=None,
+            verification_verdict="INSUFFICIENT_SIGNALS",
+            visual_features=visual_features,
+            explanation_hi="तस्वीर में कोई ठोस बुनियादी ढांचा या विकृति स्पष्ट नहीं है (समतल/रिक्त पृष्ठभूमि)।",
+            explanation_en="Image lacks visible civic infrastructure features (plain or featureless surface).",
+        )
+
+    # Category Scoring Models
+    # A. Road Defects (Asphalt + Cavities/Contours + Crack Edges)
+    s_asphalt = min(1.0, asphalt_ratio / 0.35)
+    s_road_contours = min(1.0, contour_count / 3.0)
+    s_road_edges = min(1.0, edge_density / 0.015)
+    road_conf = round(0.40 * s_asphalt + 0.35 * s_road_contours + 0.25 * s_road_edges, 2)
+
+    # B. Sanitation / Garbage (Chromatic diversity + Debris contours + Edge texture)
+    s_garbage_color = min(1.0, color_diversity / 0.40)
+    s_garbage_contours = min(1.0, contour_count / 8.0)
+    s_garbage_edges = min(1.0, edge_density / 0.02)
+    garbage_conf = round(0.40 * s_garbage_color + 0.35 * s_garbage_contours + 0.25 * s_garbage_edges, 2)
+
+    # C. Street Lighting (Vertical edges + Vertical lines + Structural contrast)
+    s_vert_ratio = min(1.0, max(0.0, (vertical_ratio - 0.7) / 0.7))
+    s_vert_lines = min(1.0, vertical_lines / 1.0)
+    s_vert_edges = min(1.0, edge_density / 0.015)
+    light_conf = round(0.45 * s_vert_lines + 0.35 * s_vert_ratio + 0.20 * s_vert_edges, 2)
+
+    candidate_scores = {
+        "road_defects": road_conf,
+        "sanitation_garbage": garbage_conf,
+        "street_lighting": light_conf,
+    }
+
+    # Best-matching category inferred from visual features
+    detected_cat = max(candidate_scores, key=candidate_scores.get)
+
+    target_cat = category
+    if target_cat and target_cat in candidate_scores:
+        score = candidate_scores[target_cat]
+    else:
+        target_cat = detected_cat
+        score = candidate_scores[detected_cat]
+
+    if score >= 0.55:
+        verdict = "VERIFIED"
+        detected = True
+        pct = int(score * 100)
+        expl_hi = f"तस्वीर में {target_cat} संबंधी साक्ष्य सफलतापूर्वक सत्यापित हुए (विश्वसनीयता: {pct}%)।"
+        expl_en = f"Visual indicators for {target_cat} verified successfully (Confidence: {pct}%)."
+    elif score >= 0.35:
+        verdict = "UNCERTAIN"
+        detected = True
+        pct = int(score * 100)
+        expl_hi = f"तस्वीर में संभावित समस्या के संकेत हैं, परंतु विवरण आंशिक हैं (विश्वसनीयता: {pct}%)।"
+        expl_en = f"Potential defect detected, but features are partially obscured (Confidence: {pct}%)."
+    else:
+        verdict = "MISMATCH"
+        detected = False
+        pct = int(score * 100)
+        expl_hi = f"तस्वीर में {target_cat} संबंधी स्पष्ट लक्षण नहीं दिखे (विश्वसनीयता: {pct}%)।"
+        expl_en = f"Visual features do not match expected patterns for {target_cat} (Confidence: {pct}%)."
+
+    return CivicDefectVerification(
+        category=category,
+        defect_detected=detected,
+        confidence_score=score,
+        detected_category=detected_cat,
+        verification_verdict=verdict,
+        visual_features=visual_features,
+        explanation_hi=expl_hi,
+        explanation_en=expl_en,
     )

@@ -29,6 +29,7 @@ def supervisor_router(state: JanSarathiGraphState) -> str:
         "low_resolution",
         "invalid_empty",
         "invalid_format",
+        "defect_unverified",
     ):
         return END
 

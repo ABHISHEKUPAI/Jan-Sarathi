@@ -45,3 +45,36 @@ class ImageQualityAssessment(BaseModel):
     citizen_guidance_en: str = Field(
         ..., description="Actionable guidance in English for the citizen"
     )
+
+
+class CivicDefectVerification(BaseModel):
+    """Computer Vision assessment of civic defect visual indicators."""
+
+    category: str | None = Field(
+        default=None,
+        description="Target grievance category (e.g. street_lighting, road_defects, sanitation_garbage)",
+    )
+    defect_detected: bool = Field(
+        ...,
+        description="True if evidence exhibits characteristic visual patterns of the claimed civic defect",
+    )
+    confidence_score: float = Field(
+        ..., description="Defect confidence score between 0.0 and 1.0"
+    )
+    detected_category: str | None = Field(
+        default=None, description="Category inferred purely from image features"
+    )
+    verification_verdict: str = Field(
+        ...,
+        description="Verdict: 'VERIFIED', 'UNCERTAIN', 'MISMATCH', 'INSUFFICIENT_SIGNALS'",
+    )
+    visual_features: dict[str, float | int] = Field(
+        default_factory=dict,
+        description="Extracted edge, contour, and chromatic distribution metrics",
+    )
+    explanation_hi: str = Field(
+        ..., description="Explanation in Hindi regarding defect verification"
+    )
+    explanation_en: str = Field(
+        ..., description="Explanation in English regarding defect verification"
+    )

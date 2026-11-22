@@ -2,16 +2,15 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
-from app.agents.service import execute_agentic_case_turn
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
 from app.modules.cases.models import Case
-from app.modules.vision.schemas import ImageQualityAssessment
-from app.modules.vision.service import assess_image_quality
+from app.modules.vision.schemas import CivicDefectVerification, ImageQualityAssessment
+from app.modules.vision.service import assess_image_quality, verify_civic_defect
 
 router = APIRouter(tags=["Evidence & Computer Vision"])
 
@@ -34,6 +33,27 @@ async def assess_image_endpoint(
 
     assessment = assess_image_quality(content)
     return assessment
+
+
+@router.post(
+    "/vision/verify-defect",
+    response_model=CivicDefectVerification,
+    summary="Verify if photographic evidence matches a specific civic category",
+)
+async def verify_defect_endpoint(
+    image_file: UploadFile = File(..., description="Evidence image file in JPG or PNG format"),
+    category: str | None = Query(None, description="Target civic category (e.g. road_defects, street_lighting, sanitation_garbage)"),
+) -> CivicDefectVerification:
+    """Evaluates civic defect visual patterns, contours, and color profiles."""
+    content = await image_file.read()
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded image file is empty",
+        )
+
+    verification = verify_civic_defect(content, category=category)
+    return verification
 
 
 @router.post(
@@ -65,6 +85,8 @@ async def upload_case_evidence(
     assessment = assess_image_quality(content)
 
     # Pass evidence into LangGraph StateGraph turn to assess quality & extract metadata
+    from app.agents.service import execute_agentic_case_turn
+
     turn_input = (
         f"[फ़ोटो साक्ष्य संलग्न]: {image_file.filename}"
         if getattr(current_user, "preferred_language", "hi") == "hi"

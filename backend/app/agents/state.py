@@ -35,8 +35,11 @@ class JanSarathiGraphState(TypedDict, total=False):
     # Evidence Quality & Computer Vision
     raw_media_bytes: bytes | None
     has_evidence: bool
-    evidence_status: str | None  # "valid" | "blurry" | "too_dark" | "rejected"
+    evidence_status: str | None  # "valid" | "blurry" | "too_dark" | "rejected" | "defect_unverified"
     evidence_quality: dict[str, Any] | None
+    defect_verified: bool
+    defect_confidence: float | None
+    defect_details: dict[str, Any] | None
 
     # Government Authority & Jurisdiction
     jurisdiction_resolved: bool

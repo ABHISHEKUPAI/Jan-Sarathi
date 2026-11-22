@@ -134,4 +134,6 @@ def execute_agentic_case_turn(
         "has_evidence": final_state.get("has_evidence", False),
         "evidence_status": final_state.get("evidence_status"),
         "evidence_quality": final_state.get("evidence_quality"),
+        "defect_verified": final_state.get("defect_verified", False),
+        "defect_confidence": final_state.get("defect_confidence"),
     }
