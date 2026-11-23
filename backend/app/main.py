@@ -9,6 +9,7 @@ from app.modules.complaints.router import router as complaints_router
 from app.modules.dispatch.router import router as dispatch_router
 from app.modules.jurisdiction.router import router as jurisdiction_router
 from app.modules.knowledge.router import router as knowledge_router
+from app.modules.streaming.router import router as streaming_router
 from app.modules.vision.router import router as vision_router
 from app.modules.voice.router import router as voice_router
 
@@ -79,5 +80,10 @@ app.include_router(
 
 app.include_router(
     vision_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    streaming_router,
     prefix="/api/v1",
 )
