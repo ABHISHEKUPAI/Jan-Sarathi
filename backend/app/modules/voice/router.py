@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from sqlalchemy.orm import Session
 
 from app.agents.service import execute_agentic_case_turn
+from app.core.rate_limiter import heavy_media_limiter
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
@@ -19,6 +20,7 @@ router = APIRouter(tags=["Voice & Audio Processing"])
     "/voice/transcribe",
     response_model=VoiceTranscriptionResponse,
     summary="Transcribe uploaded speech audio file using Whisper",
+    dependencies=[Depends(heavy_media_limiter)],
 )
 async def transcribe_audio_endpoint(
     audio_file: UploadFile = File(..., description="Audio file in WAV, MP3, OGG, or WebM format"),
@@ -41,6 +43,7 @@ async def transcribe_audio_endpoint(
     "/cases/{case_id}/voice-turn",
     response_model=VoiceTurnResponse,
     summary="Process spoken audio turn inside a case using Whisper and LangGraph",
+    dependencies=[Depends(heavy_media_limiter)],
 )
 async def voice_turn_endpoint(
     case_id: UUID,

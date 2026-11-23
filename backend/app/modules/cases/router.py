@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.rate_limiter import submission_limiter
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
@@ -179,6 +180,7 @@ def get_messages(
     "/{case_id}/approve",
     response_model=CaseApprovalResponse,
     summary="Human-in-the-loop cryptographic consent and dispatch unblocking",
+    dependencies=[Depends(submission_limiter)],
 )
 def approve_case_endpoint(
     case_id: UUID,

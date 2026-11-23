@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.core.rate_limiter import heavy_media_limiter
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
@@ -19,6 +20,7 @@ router = APIRouter(tags=["Evidence & Computer Vision"])
     "/vision/assess-quality",
     response_model=ImageQualityAssessment,
     summary="Validate image sharpness, illumination, and EXIF metadata using OpenCV",
+    dependencies=[Depends(heavy_media_limiter)],
 )
 async def assess_image_endpoint(
     image_file: UploadFile = File(..., description="Evidence image file in JPG or PNG format"),
@@ -39,6 +41,7 @@ async def assess_image_endpoint(
     "/vision/verify-defect",
     response_model=CivicDefectVerification,
     summary="Verify if photographic evidence matches a specific civic category",
+    dependencies=[Depends(heavy_media_limiter)],
 )
 async def verify_defect_endpoint(
     image_file: UploadFile = File(..., description="Evidence image file in JPG or PNG format"),
@@ -60,6 +63,7 @@ async def verify_defect_endpoint(
     "/cases/{case_id}/evidence",
     response_model=ImageQualityAssessment,
     summary="Upload and inspect evidence photo attached to a case",
+    dependencies=[Depends(heavy_media_limiter)],
 )
 async def upload_case_evidence(
     case_id: UUID,

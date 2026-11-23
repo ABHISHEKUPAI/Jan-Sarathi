@@ -3,47 +3,89 @@
 
 Jan Sarathi is an AI-powered, agentic citizen-to-government interaction platform designed to bridge the gap between Indian citizens and fragmented public grievance / service delivery systems.
 
-Piloting initially in **Jaipur, Rajasthan** (covering Jaipur Municipal Corporation Heritage & Greater, JDA, and Rajasthan Sampark 181), the architecture is state-agnostic and built for nationwide expansion.
+Piloting initially in **Jaipur, Rajasthan** (covering Jaipur Municipal Corporation Heritage & Greater, JDA, and Rajasthan Sampark 181), the architecture is headless, state-agnostic, and built for nationwide expansion across both Web PWA and native mobile applications.
 
 ---
 
 ## Key Features
 
 - **Voice-First Citizen Interaction (Whisper)**: Ingests natural spoken Hindi, English, and code-mixed queries via `faster-whisper`.
+- **Computer Vision Evidence Assessment (OpenCV)**:
+  - Laplacian variance sharpness / blur pre-check ($Var < 95$).
+  - Mean luminance evaluation ($30 \le \bar{Y} \le 240$) and EXIF GPS / timestamp extraction.
+  - Category-specific defect contour verification (`road_defects`, `sanitation_garbage`, `street_lighting`).
+  - Privacy and anti-selfie heuristic filter detecting face skin ratios ($> 0.45$).
 - **Supervisor–Specialist Multi-Agent Architecture (LangGraph)**:
-  - **Intent Detection Agent**: Classifies grievance categories and tracks multi-turn slot memory.
-  - **Dynamic Conversation Agent**: Formulates targeted questions to collect missing statutory fields and disambiguates municipal boundaries.
-  - **Government Intelligence Agent**: Deterministically resolves responsible authorities (JMC Heritage vs Greater), officer tiers, and statutory resolution commitments.
+  - **Intent Detection Agent**: Classifies grievance categories and tracks progressive slot memory.
+  - **Dynamic Conversation Agent**: Asks targeted questions to disambiguate municipal boundaries and shared corridors (e.g., JLN Marg, Tonk Road).
+  - **Government Intelligence Agent**: Deterministically resolves responsible authorities (JMC Heritage vs Greater), ward boundaries, Level-1 officers, First Appellate Authorities, and statutory resolution commitments.
   - **RAG Knowledge Agent**: Grounds procedural inquiries in official circulars and Citizen Charters using hybrid dense (embeddings) + sparse (BM25) search.
   - **Formulation Agent**: Synthesizes formal administrative complaint petitions citing Section 4 of the *Rajasthan Guaranteed Delivery of Public Services Act, 2011*.
   - **Human-In-The-Loop Approval Gate**: Enforces cryptographic SHA-256 consent verification (`payload_checksum_sha256`) before dispatch.
-  - **Submission & Gateway Adapters**: Emits official 15-character Rajasthan grievance registration numbers (`RJ26...`).
+  - **Submission & Gateway Adapters**: Dispatches approved complaints and issues official 15-character Rajasthan grievance registration numbers (`RJ26...`).
+- **Real-Time WebSocket Streaming (`/api/v1/ws/cases/{case_id}`)**:
+  - Live agent status updates (`intent_agent`, `gov_intelligence_agent`, `rag_knowledge_agent`, `formulation_agent`).
+  - Progressive token typing chunks (`MESSAGE_CHUNK`) for instant conversational feedback.
+  - Turn completion envelopes (`turn_completed`) with citations and structured payloads.
+- **Production Hardening & Abuse Prevention**:
+  - Thread-safe sliding-window rate limiting with tiered quotas (`standard_limiter`, `heavy_media_limiter`, `submission_limiter`) and `Retry-After` headers.
+  - Deep multi-subsystem `/health` and `/api/v1/health` probes measuring PostgreSQL latency, LangGraph agent readiness, CV, ASR, and WebSocket subsystems.
 
 ---
 
 ## Architecture Overview
 
 ```
-[Spoken Voice / Text] ──► [Whisper STT Engine] ──► [LangGraph Supervisor]
-                                                         │
-         ┌───────────────────────────────┬───────────────┴───────────────┬───────────────────────────────┐
-         ▼                               ▼                               ▼                               ▼
-[Intent & Slot Node]           [RAG Knowledge Node]           [Dynamic Q&A Node]              [Gov Intel Node]
-(Category & Entity Slots)      (Hybrid Vector Retrieval)      (Corridor Disambiguation)       (JMC Ward & SLA Resolver)
-         │                               │                               │                               │
-         └───────────────────────────────┴───────────────┬───────────────┴───────────────────────────────┘
-                                                         ▼
-                                             [Complaint Formulation]
-                                             (Drafts Legal Petition)
-                                                         │
-                                                         ▼
-                                            [Human-In-The-Loop Gate]
-                                            (Awaits Explicit Citizen Consent)
-                                                         │
-                                                         ▼
-                                             [Submission Dispatch]
-                                        (Jaipur Samadhan / 181 Gateway)
+[Spoken Voice / Photo Evidence / Text] 
+                   │
+                   ▼
+       [FastAPI Headless Gateway]
+    (Sliding Window Rate Limiter)
+                   │
+    ┌──────────────┴──────────────┐
+    ▼                             ▼
+[Whisper STT]              [OpenCV Pre-Check]
+(faster-whisper)           (Blur, Light, EXIF)
+    │                             │
+    └──────────────┬──────────────┘
+                   ▼
+         [LangGraph State Machine]
+                   │
+    ┌──────────────┼──────────────┬──────────────┬──────────────┐
+    ▼              ▼              ▼              ▼              ▼
+[Intent &]    [RAG Knowledge] [Dynamic Q&A]  [Gov Intel]    [Evidence]
+[Slot Node]   (Hybrid Search) (Corridor DB)  (JMC / SLA)    (Contour CV)
+    │              │              │              │              │
+    └──────────────┴──────────────┼──────────────┴──────────────┘
+                                  ▼
+                      [Complaint Formulation]
+                      (Drafts Statutory Petition)
+                                  │
+                                  ▼
+                     [Human-In-The-Loop Gate]
+                     (Cryptographic SHA-256 Consent)
+                                  │
+                                  ▼
+                       [Submission Gateway]
+                     (Jaipur Samadhan / 181)
 ```
+
+---
+
+## API & WebSocket Endpoints
+
+| Protocol | Route | Description | Rate Limit |
+|---|---|---|---|
+| `GET` | `/health`, `/api/v1/health` | Deep platform health and subsystem readiness | Public |
+| `POST` | `/api/v1/auth/register` | Citizen onboarding | 60 req/min |
+| `POST` | `/api/v1/auth/login` | JWT bearer token authentication | 60 req/min |
+| `POST` | `/api/v1/cases/` | Initialize new citizen case | 60 req/min |
+| `POST` | `/api/v1/cases/{id}/messages` | Multi-turn text chat with LangGraph agents | 60 req/min |
+| `POST` | `/api/v1/cases/{id}/voice-turn` | Spoken audio upload with Whisper + LangGraph turn | 15 req/min |
+| `POST` | `/api/v1/cases/{id}/evidence` | Upload & inspect evidence photo with OpenCV | 15 req/min |
+| `POST` | `/api/v1/vision/verify-defect` | Defect verification and anti-selfie heuristic check | 15 req/min |
+| `POST` | `/api/v1/cases/{id}/approve` | Cryptographic consent validation & submission unblocking | 10 req/min |
+| `WS` | `/api/v1/ws/cases/{id}?token={jwt}` | Real-time WebSocket token and agent node stream | Authenticated |
 
 ---
 
@@ -80,9 +122,12 @@ Piloting initially in **Jaipur, Rajasthan** (covering Jaipur Municipal Corporati
 ### Running Test Suite
 
 ```bash
-pytest tests
+cd backend
+source .venv/bin/activate
+pytest -v
 ```
-*Current test suite: 134 passing tests.*
+
+*All 175 unit, integration, multimodal end-to-end, and WebSocket tests passing.*
 
 ---
 
