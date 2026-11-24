@@ -36,6 +36,7 @@ interface CaseWorkspaceProps {
 interface EnrichedMessage extends Message {
   citations?: SourceCitation[];
   evidenceAssessment?: ImageQualityAssessment;
+  role?: "user" | "assistant";
 }
 
 const SUGGESTIONS = [
@@ -81,27 +82,68 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   const audioChunksRef = useRef<Blob[]>([]);
   const timerIntervalRef = useRef<number | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const loadedCaseIdRef = useRef<string | null>(null);
 
-  // Load message history on case change
+  // Load message history and active draft on case change
   useEffect(() => {
     if (!currentCase) {
+      loadedCaseIdRef.current = null;
       setMessages([]);
       setActiveDraft(null);
       return;
     }
 
-    const loadMessages = async () => {
+    if (loadedCaseIdRef.current === currentCase.id) {
+      return;
+    }
+    loadedCaseIdRef.current = currentCase.id;
+
+    const loadCaseDetails = async () => {
       try {
         const rawMsgs = await api.cases.getMessages(currentCase.id);
-        setMessages(rawMsgs);
-        setActiveDraft(null);
+        setMessages(
+          rawMsgs.map((m, idx) => ({
+            ...m,
+            role: idx % 2 === 0 ? "user" : "assistant",
+          }))
+        );
+
+        // Fetch existing complaint draft if present
+        const complaints = await api.complaints.list(currentCase.id);
+        const draftComplaint = complaints.find(
+          (c) =>
+            (c.status === "draft" || c.status === "awaiting_approval") &&
+            c.description_draft
+        );
+        if (draftComplaint) {
+          setActiveDraft({
+            id: draftComplaint.id,
+            case_id: draftComplaint.case_id,
+            category: draftComplaint.category,
+            status: draftComplaint.status,
+            location_address: draftComplaint.location_address,
+            location_ward: draftComplaint.location_ward,
+            authority_name: draftComplaint.assigned_officer_tier?.includes("JMC")
+              ? "Jaipur Municipal Corporation"
+              : "Municipal Grievance Redressal Wing",
+            channel_name: "Jaipur Samadhan Citizen Portal",
+            expected_resolution_days: draftComplaint.expected_resolution_days,
+            is_complete: true,
+            missing_fields: [],
+            draft_description: draftComplaint.description_draft,
+            payload_checksum_sha256: draftComplaint.payload_checksum_sha256,
+            assigned_officer_tier: draftComplaint.assigned_officer_tier,
+          });
+        } else {
+          setActiveDraft(null);
+        }
       } catch (err) {
-        console.error("Failed to load messages", err);
+        console.error("Failed to load case details", err);
       }
     };
 
-    loadMessages();
-  }, [currentCase]);
+    loadCaseDetails();
+  }, [currentCase?.id]);
 
   // Scroll to bottom on new message or active draft change
   useEffect(() => {
@@ -124,6 +166,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
     const title = initialTitle ? initialTitle.slice(0, 80) : "New Citizen Inquiry";
     const newCase = await api.cases.create(title, "Municipal Grievance");
+    loadedCaseIdRef.current = newCase.id;
     if (onCaseCreated) {
       onCaseCreated(newCase);
     }
@@ -153,6 +196,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
       case_id: activeCase.id,
       content: userText,
       created_at: new Date().toISOString(),
+      role: "user",
     };
     setMessages((prev) => [...prev, tempUserMsg]);
 
@@ -165,13 +209,16 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
         content: response.reply,
         created_at: new Date().toISOString(),
         citations: response.citations,
+        role: "assistant",
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
 
-      // Only update activeDraft when formal draft is formulated
+      // Only update activeDraft when formal draft is formulated and complete
       if (response.complaint_draft && response.complaint_draft.is_complete) {
         setActiveDraft(response.complaint_draft);
+      } else {
+        setActiveDraft(null);
       }
     } catch (err) {
       console.error("Chat error", err);
@@ -183,6 +230,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
             ? "सहायता सेवा से संपर्क करने में त्रुटि हुई। कृपया पुनः प्रयास करें।"
             : "Error communicating with assistance service. Please retry.",
         created_at: new Date().toISOString(),
+        role: "assistant",
       };
       setMessages((prev) => [...prev, errorMsg]);
     } finally {
@@ -512,10 +560,15 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
         ) : (
           messages.map((m, idx) => {
             const isUser =
-              m.id.startsWith("temp-") ||
-              m.id.startsWith("voice-u-") ||
-              m.id.startsWith("photo-u-") ||
-              idx % 2 === 0;
+              m.role === "user" ||
+              (!m.role &&
+                !m.id.startsWith("resp-") &&
+                !m.id.startsWith("voice-a-") &&
+                !m.id.startsWith("err-") &&
+                (m.id.startsWith("temp-") ||
+                  m.id.startsWith("voice-u-") ||
+                  m.id.startsWith("photo-u-") ||
+                  idx % 2 === 0));
 
             return (
               <div key={m.id} className="space-y-2">

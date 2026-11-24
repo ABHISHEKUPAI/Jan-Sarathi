@@ -6,6 +6,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+# Ensure all SQLAlchemy ORM models are registered in dependency order
+import app.modules.auth.models  # noqa: F401
+import app.modules.jurisdiction.models  # noqa: F401
+import app.modules.cases.models  # noqa: F401
+import app.modules.complaints.models  # noqa: F401
+import app.modules.knowledge.models  # noqa: F401
+
 from app.agents.graphs.grievance_graph import grievance_graph
 from app.db.session import get_db
 from app.modules.assistant.router import router as assistant_router

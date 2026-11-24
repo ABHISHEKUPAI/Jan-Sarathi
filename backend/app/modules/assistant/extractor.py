@@ -247,14 +247,23 @@ def analyze_citizen_intent(
         )
 
     # 2. Extract Category
-    category = detect_category(current_message) or existing_category
+    detected_cat = detect_category(current_message)
+    category_switched = bool(
+        detected_cat and existing_category and detected_cat != existing_category
+    )
+    category = detected_cat or existing_category
     if not category and case_history:
         category = detect_category(all_text)
 
     # 3. Extract Wards, Pole Numbers, and Address details
-    ward = extract_ward(current_message) or existing_ward or extract_ward(all_text)
-    pole_number = extract_pole_number(current_message) or extract_pole_number(all_text)
-    address = extract_address_and_area(current_message) or existing_address or extract_address_and_area(all_text)
+    if category_switched:
+        ward = extract_ward(current_message)
+        pole_number = extract_pole_number(current_message)
+        address = extract_address_and_area(current_message)
+    else:
+        ward = extract_ward(current_message) or existing_ward or extract_ward(all_text)
+        pole_number = extract_pole_number(current_message) or extract_pole_number(all_text)
+        address = extract_address_and_area(current_message) or existing_address or extract_address_and_area(all_text)
 
     # Detect Hindi language
     is_hindi = any(

@@ -66,6 +66,7 @@ class ComplaintResponse(BaseModel):
     channel_id: UUID | None = None
     status: ComplaintStatus
     approved_at: datetime | None
+    payload_checksum_sha256: str | None = None
     external_grievance_id: str | None = None
     submitted_at: datetime | None = None
     expected_resolution_days: int | None = None

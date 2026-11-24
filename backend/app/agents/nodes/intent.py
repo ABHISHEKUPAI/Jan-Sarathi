@@ -95,14 +95,28 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
         }
 
     # 4. Multi-turn slot memory accumulation
-    if analysis.ward:
-        existing_entities["ward"] = analysis.ward
-    if analysis.address and not existing_entities.get("address"):
-        existing_entities["address"] = analysis.address
-    elif analysis.address and analysis.address not in existing_entities.get("address", ""):
-        existing_entities["address"] = f"{existing_entities['address']}, {analysis.address}"
-    if analysis.pole_number:
-        existing_entities["pole_number"] = analysis.pole_number
+    category_switched = bool(
+        analysis.category
+        and state.get("category")
+        and analysis.category != state.get("category")
+    )
+    if category_switched:
+        existing_entities = {}
+        if analysis.ward:
+            existing_entities["ward"] = analysis.ward
+        if analysis.address:
+            existing_entities["address"] = analysis.address
+        if analysis.pole_number:
+            existing_entities["pole_number"] = analysis.pole_number
+    else:
+        if analysis.ward:
+            existing_entities["ward"] = analysis.ward
+        if analysis.address and not existing_entities.get("address"):
+            existing_entities["address"] = analysis.address
+        elif analysis.address and analysis.address not in existing_entities.get("address", ""):
+            existing_entities["address"] = f"{existing_entities['address']}, {analysis.address}"
+        if analysis.pole_number:
+            existing_entities["pole_number"] = analysis.pole_number
 
     category = analysis.category or state.get("category")
 
@@ -140,7 +154,7 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
             elif field == "location_ward" and not existing_entities.get("ward"):
                 missing_fields.append("location_ward")
 
-    return {
+    res = {
         "intent": analysis.intent,
         "category": category,
         "extracted_entities": existing_entities,
@@ -153,3 +167,13 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
         "language_code": analysis.language or state.get("language_code", "hi"),
         "next_step": "conversation_agent" if missing_fields else "gov_intelligence_agent",
     }
+    if category_switched:
+        res["draft_description"] = None
+        res["jurisdiction_resolved"] = False
+        res["citizen_approved"] = False
+        res["payload_checksum_sha256"] = None
+        res["authority_name"] = None
+        res["assigned_officer_tier"] = None
+        res["first_appellate_authority"] = None
+
+    return res

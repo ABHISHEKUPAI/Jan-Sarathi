@@ -64,6 +64,8 @@ def execute_agentic_case_turn(
         "messages": [{"role": "user", "content": user_input}],
     }
 
+    old_category = existing_complaint.category if existing_complaint else None
+
     # 4. Invoke LangGraph StateGraph
     final_state = grievance_graph.invoke(initial_state, config=config)
 
@@ -83,6 +85,10 @@ def execute_agentic_case_turn(
         )
         db.add(complaint)
 
+    cat_changed = bool(
+        final_state.get("category") and old_category and final_state["category"] != old_category
+    )
+
     if final_state.get("category"):
         complaint.category = final_state["category"]
 
@@ -90,13 +96,24 @@ def execute_agentic_case_turn(
         entities = final_state.get("extracted_entities", {})
         if entities.get("address"):
             complaint.location_address = entities["address"]
+        elif cat_changed:
+            complaint.location_address = None
+
         if entities.get("ward"):
             complaint.location_ward = entities["ward"]
+        elif cat_changed:
+            complaint.location_ward = None
 
         if final_state.get("draft_description"):
             complaint.description_draft = final_state["draft_description"]
             if complaint.status == ComplaintStatus.DRAFT:
                 complaint.status = ComplaintStatus.AWAITING_APPROVAL
+        elif cat_changed:
+            complaint.description_draft = None
+            complaint.payload_checksum_sha256 = None
+            complaint.status = ComplaintStatus.DRAFT
+            complaint.authority_id = None
+            complaint.channel_id = None
 
         if final_state.get("payload_checksum_sha256"):
             complaint.payload_checksum_sha256 = final_state["payload_checksum_sha256"]

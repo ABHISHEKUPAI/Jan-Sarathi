@@ -99,6 +99,10 @@ export const api = {
   },
 
   complaints: {
+    list: async (caseId?: string): Promise<any[]> => {
+      const url = caseId ? `/complaints?case_id=${encodeURIComponent(caseId)}` : "/complaints";
+      return request<any[]>(url);
+    },
     approve: async (complaintId: string, notes?: string): Promise<{ status: string }> => {
       return request<{ status: string }>(`/complaints/${complaintId}/approve`, {
         method: "POST",

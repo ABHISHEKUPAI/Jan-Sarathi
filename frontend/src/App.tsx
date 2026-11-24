@@ -39,9 +39,6 @@ export function App() {
     try {
       const caseList = await api.cases.list();
       setCases(caseList);
-      if (caseList.length > 0 && !selectedCaseId) {
-        setSelectedCaseId(caseList[0].id);
-      }
     } catch (err) {
       console.error("Failed to load cases", err);
     }
