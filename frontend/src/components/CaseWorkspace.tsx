@@ -5,7 +5,15 @@ import {
   FileCheck,
   ExternalLink,
   Loader2,
-  FolderOpen,
+  Camera,
+  Mic,
+  Square,
+  X,
+  MapPin,
+  CheckCircle2,
+  AlertCircle,
+  Menu,
+  Sparkles,
 } from "lucide-react";
 import { api } from "../api";
 import type {
@@ -13,6 +21,7 @@ import type {
   Message,
   SourceCitation,
   ComplaintDraftSummary,
+  ImageQualityAssessment,
 } from "../types/api";
 import { ComplaintDraftCard } from "./ComplaintDraftCard";
 
@@ -20,23 +29,58 @@ interface CaseWorkspaceProps {
   currentCase: Case | null;
   language: "en" | "hi";
   onOpenTracking: (complaintId: string) => void;
+  onToggleSidebar?: () => void;
+  onCaseCreated?: (newCase: Case) => void;
 }
 
 interface EnrichedMessage extends Message {
   citations?: SourceCitation[];
-  draft?: ComplaintDraftSummary;
+  evidenceAssessment?: ImageQualityAssessment;
 }
+
+const SUGGESTIONS = [
+  {
+    en: "Streetlight not working in Mansarovar Ward 24",
+    hi: "मानसरोवर वार्ड 24 में स्ट्रीट लाइट खराब है",
+  },
+  {
+    en: "Garbage pile-up near Tonk Road and JLN Marg",
+    hi: "टोंक रोड और जेएलएन मार्ग के पास कचरा जमा है",
+  },
+  {
+    en: "Deep pothole on main road in Malviya Nagar",
+    hi: "मालवीय नगर मुख्य सड़क पर गहरा गड्ढा है",
+  },
+  {
+    en: "What are the legal resolution timelines under 2011 Act?",
+    hi: "राजस्थान लोक सेवा गारंटी अधिनियम 2011 के तहत समय-सीमा क्या है?",
+  },
+];
 
 export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   currentCase,
   language,
   onOpenTracking,
+  onToggleSidebar,
+  onCaseCreated,
 }) => {
   const [messages, setMessages] = useState<EnrichedMessage[]>([]);
   const [inputText, setInputText] = useState("");
   const [loading, setLoading] = useState(false);
   const [activeDraft, setActiveDraft] = useState<ComplaintDraftSummary | null>(null);
+
+  // Multimodal states: Camera & Voice
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [voiceProcessing, setVoiceProcessing] = useState(false);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const timerIntervalRef = useRef<number | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   // Load message history on case change
   useEffect(() => {
@@ -50,6 +94,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
       try {
         const rawMsgs = await api.cases.getMessages(currentCase.id);
         setMessages(rawMsgs);
+        setActiveDraft(null);
       } catch (err) {
         console.error("Failed to load messages", err);
       }
@@ -58,50 +103,85 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
     loadMessages();
   }, [currentCase]);
 
-  // Scroll to bottom on new message
+  // Scroll to bottom on new message or active draft change
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, activeDraft]);
+  }, [messages, activeDraft, uploadingPhoto, voiceProcessing]);
 
-  const handleSendMessage = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!inputText.trim() || !currentCase || loading) return;
+  // Cleanup audio stream on unmount
+  useEffect(() => {
+    return () => {
+      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, []);
 
-    const userText = inputText.trim();
+  // Helper to ensure an active case exists, auto-creating if needed
+  const ensureCase = async (initialTitle?: string): Promise<Case> => {
+    if (currentCase) return currentCase;
+
+    const title = initialTitle ? initialTitle.slice(0, 80) : "New Citizen Inquiry";
+    const newCase = await api.cases.create(title, "Municipal Grievance");
+    if (onCaseCreated) {
+      onCaseCreated(newCase);
+    }
+    return newCase;
+  };
+
+  const handleSendMessage = async (textToSend?: string) => {
+    const userText = (textToSend || inputText).trim();
+    if (!userText || loading) return;
+
     setInputText("");
     setLoading(true);
 
-    // Optimistically append user message
+    let activeCase = currentCase;
+    if (!activeCase) {
+      try {
+        activeCase = await ensureCase(userText);
+      } catch (err) {
+        console.error("Failed to initialize case", err);
+        setLoading(false);
+        return;
+      }
+    }
+
     const tempUserMsg: EnrichedMessage = {
       id: "temp-" + Date.now(),
-      case_id: currentCase.id,
+      case_id: activeCase.id,
       content: userText,
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, tempUserMsg]);
 
     try {
-      const response = await api.cases.chat(currentCase.id, userText, language);
+      const response = await api.cases.chat(activeCase.id, userText, language);
 
       const assistantMsg: EnrichedMessage = {
         id: "resp-" + Date.now(),
-        case_id: currentCase.id,
+        case_id: activeCase.id,
         content: response.reply,
         created_at: new Date().toISOString(),
         citations: response.citations,
-        draft: response.complaint_draft,
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
-      if (response.complaint_draft) {
+
+      // Only update activeDraft when formal draft is formulated
+      if (response.complaint_draft && response.complaint_draft.is_complete) {
         setActiveDraft(response.complaint_draft);
       }
     } catch (err) {
       console.error("Chat error", err);
       const errorMsg: EnrichedMessage = {
         id: "err-" + Date.now(),
-        case_id: currentCase.id,
-        content: "Error communicating with assistance service. Please retry.",
+        case_id: activeCase.id,
+        content:
+          language === "hi"
+            ? "सहायता सेवा से संपर्क करने में त्रुटि हुई। कृपया पुनः प्रयास करें।"
+            : "Error communicating with assistance service. Please retry.",
         created_at: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -110,187 +190,558 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
     }
   };
 
-  const handleApproveAndSubmit = async (complaintId: string) => {
-    await api.complaints.approve(complaintId, "Approved by citizen in portal");
-    const receipt = await api.complaints.submit(complaintId);
+  // ----------------------------------------------------
+  // Voice Recording via Whisper
+  // ----------------------------------------------------
+  const startRecording = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      alert("Microphone access is not supported by your browser or requires an HTTPS connection.");
+      return;
+    }
 
-    // Update active draft state
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+
+      let mimeType = "audio/webm";
+      if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
+        mimeType = "audio/webm;codecs=opus";
+      } else if (MediaRecorder.isTypeSupported("audio/mp4")) {
+        mimeType = "audio/mp4";
+      }
+
+      const recorder = new MediaRecorder(stream, { mimeType });
+      mediaRecorderRef.current = recorder;
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((track) => track.stop());
+        }
+        if (timerIntervalRef.current) {
+          clearInterval(timerIntervalRef.current);
+        }
+
+        const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
+        if (audioBlob.size < 800) {
+          setIsRecording(false);
+          setRecordingSeconds(0);
+          return;
+        }
+
+        await processVoiceAudio(audioBlob);
+      };
+
+      recorder.start(250);
+      setIsRecording(true);
+      setRecordingSeconds(0);
+
+      timerIntervalRef.current = window.setInterval(() => {
+        setRecordingSeconds((prev) => prev + 1);
+      }, 1000);
+    } catch (err) {
+      console.error("Failed to access microphone", err);
+      alert("Could not access microphone. Please check browser permissions.");
+      setIsRecording(false);
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+      mediaRecorderRef.current.stop();
+    }
+    setIsRecording(false);
+  };
+
+  const cancelRecording = () => {
+    if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+      mediaRecorderRef.current.stop();
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+    }
+    audioChunksRef.current = [];
+    setIsRecording(false);
+    setRecordingSeconds(0);
+  };
+
+  const processVoiceAudio = async (audioBlob: Blob) => {
+    setVoiceProcessing(true);
+    let activeCase = currentCase;
+    if (!activeCase) {
+      try {
+        activeCase = await ensureCase("Voice Grievance");
+      } catch (err) {
+        console.error("Failed to initialize case for voice", err);
+        setVoiceProcessing(false);
+        return;
+      }
+    }
+
+    try {
+      const turnResponse = await api.voice.voiceTurn(activeCase.id, audioBlob);
+
+      const userMsg: EnrichedMessage = {
+        id: "voice-u-" + Date.now(),
+        case_id: activeCase.id,
+        content: turnResponse.audio_transcript || "(Spoken audio)",
+        created_at: new Date().toISOString(),
+      };
+
+      const assistantMsg: EnrichedMessage = {
+        id: "voice-a-" + Date.now(),
+        case_id: activeCase.id,
+        content: turnResponse.reply_message,
+        created_at: new Date().toISOString(),
+      };
+
+      setMessages((prev) => [...prev, userMsg, assistantMsg]);
+
+      if (turnResponse.requires_approval && turnResponse.draft_description) {
+        setActiveDraft({
+          id: activeCase.id,
+          case_id: activeCase.id,
+          category: turnResponse.category || undefined,
+          status: "awaiting_approval",
+          is_complete: true,
+          missing_fields: [],
+          draft_description: turnResponse.draft_description,
+          payload_checksum_sha256: turnResponse.approval_hash || undefined,
+          expected_resolution_days: turnResponse.expected_days || undefined,
+          assigned_officer_tier: turnResponse.assigned_officer_tier || undefined,
+        });
+      }
+    } catch (err) {
+      console.error("Voice turn processing error", err);
+      const errMsg: EnrichedMessage = {
+        id: "err-voice-" + Date.now(),
+        case_id: activeCase.id,
+        content:
+          language === "hi"
+            ? "आवाज़ को प्रोसेस नहीं किया जा सका। कृपया स्पष्ट आवाज़ में पुनः प्रयास करें।"
+            : "Could not transcribe audio. Please verify microphone clarity and retry.",
+        created_at: new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, errMsg]);
+    } finally {
+      setVoiceProcessing(false);
+      setRecordingSeconds(0);
+    }
+  };
+
+  // ----------------------------------------------------
+  // Camera & Photo Evidence Upload via OpenCV
+  // ----------------------------------------------------
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingPhoto(true);
+
+    let activeCase = currentCase;
+    if (!activeCase) {
+      try {
+        activeCase = await ensureCase("Photo Evidence Grievance");
+      } catch (err) {
+        console.error("Failed to initialize case for photo", err);
+        setUploadingPhoto(false);
+        return;
+      }
+    }
+
+    const tempUserMsg: EnrichedMessage = {
+      id: "photo-u-" + Date.now(),
+      case_id: activeCase.id,
+      content:
+        language === "hi"
+          ? `[फ़ोटो साक्ष्य संलग्न किया]: ${file.name}`
+          : `[Attached Evidence Photo]: ${file.name}`,
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, tempUserMsg]);
+
+    try {
+      const assessment = await api.vision.uploadEvidence(activeCase.id, file);
+      const updatedMsgs = await api.cases.getMessages(activeCase.id);
+      const lastMsg = updatedMsgs[updatedMsgs.length - 1];
+
+      if (lastMsg) {
+        const enrichedLast: EnrichedMessage = {
+          ...lastMsg,
+          evidenceAssessment: assessment,
+        };
+        setMessages([...updatedMsgs.slice(0, -1), enrichedLast]);
+      } else {
+        setMessages(updatedMsgs);
+      }
+    } catch (err) {
+      console.error("Photo upload error", err);
+      const errMsg: EnrichedMessage = {
+        id: "err-photo-" + Date.now(),
+        case_id: activeCase.id,
+        content: "Failed to analyze photo evidence. Please ensure it is a valid JPG/PNG.",
+        created_at: new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, errMsg]);
+    } finally {
+      setUploadingPhoto(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+    }
+  };
+
+  // Cryptographic citizen approval using SHA-256 consent checksum
+  const handleApproveAndSubmit = async (caseId: string, payloadChecksum: string) => {
+    const approvalReceipt = await api.cases.approve(caseId, payloadChecksum, "Approved by citizen in portal");
+
     if (activeDraft) {
       setActiveDraft({
         ...activeDraft,
         status: "submitted",
+        id: approvalReceipt.complaint_id || activeDraft.id,
       });
     }
 
-    // Append confirmation message to chat
+    const regId = approvalReceipt.external_grievance_id || "RJ26...";
     const sysMsg: EnrichedMessage = {
       id: "sys-" + Date.now(),
-      case_id: currentCase?.id || "",
-      content: `Your grievance has been officially submitted to the government portal under Grievance ID '${receipt.external_grievance_id}'. Assigned to ${receipt.assigned_officer_tier}.`,
+      case_id: caseId,
+      content:
+        language === "hi"
+          ? `आपकी शिकायत आधिकारिक रूप से दर्ज कर ली गई है।\n• आधिकारिक पंजीकरण संख्या: '${regId}'\n• स्थिति: Gateway Dispatched\n\nआप नीचे स्थिति देखें (Track Status) बटन से रीयल-टाइम प्रगति देख सकते हैं।`
+          : `Your grievance has been officially registered.\n• Registration ID: '${regId}'\n• Status: Gateway Dispatched\n\nYou can monitor live progress using the Track Status button below.`,
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, sysMsg]);
   };
 
-  if (!currentCase) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 bg-slate-50 text-center">
-        <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
-          <FolderOpen className="w-8 h-8" />
-        </div>
-        <h3 className="text-sm font-semibold text-slate-800">No Case Selected</h3>
-        <p className="text-xs text-slate-500 max-w-sm mt-1">
-          Select an active case from the sidebar or click &quot;New Assistance Case&quot; to begin.
-        </p>
-      </div>
-    );
-  }
+  const formatSeconds = (sec: number) => {
+    const mins = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${mins}:${s < 10 ? "0" : ""}${s}`;
+  };
 
   return (
     <div className="flex-1 flex flex-col h-[calc(100vh-4rem)] bg-white overflow-hidden">
-      {/* Workspace Header */}
-      <div className="px-6 py-3.5 border-b border-slate-200 bg-white flex items-center justify-between shrink-0">
-        <div>
-          <div className="flex items-center space-x-2">
-            <h2 className="text-sm font-bold text-slate-900 line-clamp-1">
-              {currentCase.title}
-            </h2>
-            <span className="text-[10px] font-mono text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
-              ID: {currentCase.id.slice(0, 8)}
-            </span>
+      {/* Top Bar / Header */}
+      <div className="px-4 sm:px-6 py-2.5 border-b border-slate-200 bg-white flex items-center justify-between shrink-0">
+        <div className="flex items-center space-x-3">
+          {onToggleSidebar && (
+            <button
+              onClick={onToggleSidebar}
+              className="p-1.5 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+              title="Open Cases Drawer"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+          )}
+
+          <div>
+            <div className="flex items-center space-x-2">
+              <h2 className="text-sm font-semibold text-slate-900 line-clamp-1">
+                {currentCase ? currentCase.title : language === "hi" ? "जन सारथी नागरिक संवाद" : "Jan Sarathi AI Assistant"}
+              </h2>
+              {currentCase && (
+                <span className="text-[10px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                  #{currentCase.id.slice(0, 8)}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Jaipur Municipal Corporation • Rajasthan Guaranteed Delivery of Public Services Act 2011
+            </p>
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            Service: {currentCase.service_type} • Location: Jaipur Municipal Corporation
-          </p>
         </div>
 
         {activeDraft?.status === "submitted" && (
           <button
             onClick={() => onOpenTracking(activeDraft.id)}
-            className="flex items-center space-x-1.5 bg-blue-900 hover:bg-blue-800 text-white text-xs font-semibold px-3 py-1.5 rounded shadow-xs transition-colors cursor-pointer"
+            className="flex items-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-3 py-1.5 rounded-md shadow-2xs transition-colors cursor-pointer"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Track Grievance</span>
+            <ExternalLink className="w-3 h-3" />
+            <span>{language === "hi" ? "स्थिति देखें" : "Track Status"}</span>
           </button>
         )}
       </div>
 
-      {/* Message Stream */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-4 bg-slate-50/50">
+      {/* Main Conversation Stream */}
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-slate-50/50">
         {messages.length === 0 ? (
-          <div className="p-8 text-center text-slate-400">
-            <ShieldCheck className="w-8 h-8 mx-auto mb-2 text-slate-300" />
-            <p className="text-xs font-medium text-slate-600">
-              Welcome to your JanSaarthi Case Assistant
+          /* ChatGPT-style Welcome & Prompt Hero */
+          <div className="max-w-2xl mx-auto py-8 sm:py-12 px-4 text-center">
+            <div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center mx-auto mb-4 shadow-sm">
+              <Sparkles className="w-6 h-6 text-emerald-400" />
+            </div>
+
+            <h3 className="text-lg font-bold text-slate-900 tracking-tight">
+              {language === "hi" ? "जन सारथी (Jan Sarathi)" : "Jan Sarathi (जन सारथी)"}
+            </h3>
+
+            <p className="text-xs text-slate-600 mt-2 max-w-lg mx-auto leading-relaxed">
+              {language === "hi"
+                ? "जयपुर नगर निगम एवं राज्य जन सेवाओं के लिए आपका संवादात्मक सहायक। अपनी समस्या नीचे लिखें, माइक से बोलें, या फ़ोटो खींचें। हमारा एजेंटिक सिस्टम स्वतः संबंधित विभाग और समय-सीमा निर्धारित करेगा।"
+                : "Your conversational assistant for Jaipur Municipal Corporation and public services. Simply describe your problem below, tap the mic to speak in Hindi or English, or attach a photo. No forms or category dropdowns required."}
             </p>
-            <p className="text-[11px] text-slate-400 mt-1 max-w-md mx-auto">
-              Type your municipal inquiry or grievance details below (e.g., &quot;The streetlight near House 42, Sector 3, Mansarovar Ward 24 is broken&quot;).
-            </p>
+
+            {/* Quick-Prompt Suggestions */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-8 text-left">
+              {SUGGESTIONS.map((s, idx) => {
+                const text = language === "hi" ? s.hi : s.en;
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => handleSendMessage(text)}
+                    disabled={loading || voiceProcessing || uploadingPhoto}
+                    className="p-3 bg-white border border-slate-200 hover:border-slate-400 rounded-lg shadow-2xs hover:shadow-xs transition-all text-xs text-slate-700 hover:text-slate-900 cursor-pointer disabled:opacity-40"
+                  >
+                    <span className="font-medium line-clamp-2">{text}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : (
           messages.map((m, idx) => {
             const isUser =
               m.id.startsWith("temp-") ||
-              idx % 2 === 0; // standard alternating fallback or inspect
+              m.id.startsWith("voice-u-") ||
+              m.id.startsWith("photo-u-") ||
+              idx % 2 === 0;
 
             return (
               <div key={m.id} className="space-y-2">
                 {/* Message Bubble */}
-                <div
-                  className={`flex ${isUser ? "justify-end" : "justify-start"}`}
-                >
+                <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
                   <div
-                    className={`max-w-2xl rounded-lg px-4 py-3 text-xs leading-relaxed shadow-xs ${
+                    className={`max-w-xl rounded-xl px-4 py-3 text-xs leading-relaxed ${
                       isUser
                         ? "bg-slate-900 text-white font-normal"
-                        : "bg-white border border-slate-200 text-slate-800"
+                        : "bg-white border border-slate-200 text-slate-800 shadow-2xs"
                     }`}
                   >
                     {!isUser && (
-                      <div className="flex items-center space-x-1.5 mb-1.5 text-slate-500 font-semibold text-[11px] border-b border-slate-100 pb-1">
-                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>JanSaarthi Verified Assistant</span>
+                      <div className="flex items-center space-x-1.5 mb-1.5 text-slate-500 font-medium text-[11px] border-b border-slate-100 pb-1">
+                        <ShieldCheck className="w-3.5 h-3.5 text-slate-700" />
+                        <span>Jan Sarathi Assistant</span>
                       </div>
                     )}
                     <p className="whitespace-pre-line">{m.content}</p>
+
+                    {/* OpenCV Evidence Assessment Card if attached to turn */}
+                    {m.evidenceAssessment && (
+                      <div className="mt-2.5 pt-2 border-t border-slate-100 text-[11px] space-y-1">
+                        <div className="flex items-center space-x-2">
+                          <span
+                            className={`inline-flex items-center font-semibold px-1.5 py-0.5 rounded text-[10px] ${
+                              m.evidenceAssessment.is_valid
+                                ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                : "bg-amber-50 text-amber-800 border border-amber-200"
+                            }`}
+                          >
+                            {m.evidenceAssessment.is_valid ? (
+                              <CheckCircle2 className="w-3 h-3 mr-1" />
+                            ) : (
+                              <AlertCircle className="w-3 h-3 mr-1" />
+                            )}
+                            {m.evidenceAssessment.quality_verdict}
+                          </span>
+                          <span className="text-slate-500 text-[10px]">
+                            Focus Score: {Math.round(m.evidenceAssessment.blur_score)}
+                          </span>
+                        </div>
+
+                        {m.evidenceAssessment.has_exif_gps && (
+                          <div className="flex items-center text-slate-600 text-[10px]">
+                            <MapPin className="w-3 h-3 mr-1 text-slate-400" />
+                            GPS Tagged: {m.evidenceAssessment.gps_latitude?.toFixed(4)}°N,{" "}
+                            {m.evidenceAssessment.gps_longitude?.toFixed(4)}°E
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Inline Citation Card */}
+                {/* Inline Legal Source Citation */}
                 {m.citations && m.citations.length > 0 && (
-                  <div className="max-w-2xl bg-slate-100 border border-slate-200 rounded-md p-2.5 text-[11px] text-slate-700 ml-0 mr-auto">
+                  <div className="max-w-xl bg-slate-100/70 border border-slate-200 rounded-lg p-2.5 text-[11px] text-slate-700 ml-0 mr-auto">
                     <span className="font-semibold text-slate-900 block mb-1 flex items-center">
-                      <FileCheck className="w-3.5 h-3.5 mr-1 text-blue-900" />
-                      Official Government Source Citation:
+                      <FileCheck className="w-3.5 h-3.5 mr-1 text-slate-700" />
+                      {language === "hi" ? "आधिकारिक संदर्भ (Citizen Charter):" : "Official Legal Reference:"}
                     </span>
                     {m.citations.map((c, cIdx) => (
-                      <div key={cIdx} className="flex items-center justify-between">
-                        <span>
-                          {c.document_title}{" "}
-                          {c.heading_path && `(${c.heading_path})`}
+                      <div key={cIdx} className="flex items-center justify-between text-[11px] mt-0.5">
+                        <span className="line-clamp-1">
+                          {c.document_title} {c.heading_path && `(${c.heading_path})`}
                         </span>
-                        <a
-                          href={c.source_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-blue-700 hover:underline flex items-center ml-2 shrink-0 font-medium"
-                        >
-                          Source <ExternalLink className="w-2.5 h-2.5 ml-0.5" />
-                        </a>
+                        {c.source_url && (
+                          <a
+                            href={c.source_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-slate-900 underline flex items-center ml-2 shrink-0 font-medium"
+                          >
+                            Source <ExternalLink className="w-2.5 h-2.5 ml-0.5" />
+                          </a>
+                        )}
                       </div>
                     ))}
-                  </div>
-                )}
-
-                {/* Inline Complaint Draft Card */}
-                {m.draft && (
-                  <div className="max-w-2xl ml-0 mr-auto">
-                    <ComplaintDraftCard
-                      draft={m.draft}
-                      onApproveAndSubmit={handleApproveAndSubmit}
-                      onOpenTracking={onOpenTracking}
-                    />
                   </div>
                 )}
               </div>
             );
           })
         )}
+
+        {/* Dedicated Single Active Complaint Petition Card (when formulated) */}
+        {activeDraft && (
+          <div className="max-w-2xl mx-auto my-2">
+            <ComplaintDraftCard
+              draft={activeDraft}
+              onApproveAndSubmit={handleApproveAndSubmit}
+              onOpenTracking={onOpenTracking}
+            />
+          </div>
+        )}
+
+        {/* Real-time Status Indicators */}
+        {voiceProcessing && (
+          <div className="flex items-center space-x-2 text-xs text-slate-500 bg-slate-100/80 px-3 py-2 rounded-lg w-fit">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-700" />
+            <span>
+              {language === "hi"
+                ? "व्हिस्पर (Whisper) द्वारा आवाज़ का विश्लेषण किया जा रहा है..."
+                : "Transcribing audio via Whisper engine..."}
+            </span>
+          </div>
+        )}
+
+        {uploadingPhoto && (
+          <div className="flex items-center space-x-2 text-xs text-slate-500 bg-slate-100/80 px-3 py-2 rounded-lg w-fit">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-700" />
+            <span>
+              {language === "hi"
+                ? "फ़ोटो स्पष्टता और जीपीएस की जांच की जा रही है..."
+                : "Evaluating photo sharpness and GPS coordinates..."}
+            </span>
+          </div>
+        )}
+
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Chat Input Bar */}
-      <form
-        onSubmit={handleSendMessage}
-        className="p-4 border-t border-slate-200 bg-white flex items-center space-x-3 shrink-0"
-      >
-        <input
-          type="text"
-          value={inputText}
-          onChange={(e) => setInputText(e.target.value)}
-          placeholder={
-            language === "hi"
-              ? "अपनी समस्या या प्रश्न लिखें (उदा. मानसरोवर वार्ड 24 में स्ट्रीट लाइट खराब है)..."
-              : "Type your query or report (e.g. Street light broken at Sector 3 Mansarovar Ward 24)..."
-          }
-          disabled={loading}
-          className="flex-1 text-xs px-3.5 py-2.5 border border-slate-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-slate-900 focus:border-slate-900"
-        />
-        <button
-          type="submit"
-          disabled={loading || !inputText.trim()}
-          className="bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white px-4 py-2.5 rounded-md text-xs font-semibold flex items-center space-x-1.5 shadow-xs transition-colors cursor-pointer shrink-0"
-        >
-          {loading ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <>
-              <span>Send</span>
-              <Send className="w-3.5 h-3.5" />
-            </>
-          )}
-        </button>
-      </form>
+      {/* Hidden File Input for Native Mobile Camera & Photos */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handlePhotoSelect}
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+      />
+
+      {/* Bottom Bar: ChatGPT-Style Input Container */}
+      <div className="p-3 sm:p-4 border-t border-slate-200 bg-white shrink-0">
+        {isRecording ? (
+          /* Active Voice Recording Bar */
+          <div className="flex items-center justify-between bg-slate-900 text-white rounded-lg px-4 py-2.5 text-xs shadow-xs max-w-3xl mx-auto">
+            <div className="flex items-center space-x-2.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
+              <span className="font-medium">
+                {language === "hi" ? "आवाज़ रिकॉर्ड हो रही है..." : "Recording voice..."}
+              </span>
+              <span className="font-mono text-slate-400">({formatSeconds(recordingSeconds)})</span>
+            </div>
+
+            <div className="flex items-center space-x-2">
+              <button
+                type="button"
+                onClick={cancelRecording}
+                className="p-1.5 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors"
+                title="Cancel"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={stopRecording}
+                className="flex items-center space-x-1.5 bg-white text-slate-900 font-semibold px-3 py-1 rounded text-xs hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <Square className="w-3 h-3 fill-current" />
+                <span>{language === "hi" ? "पूर्ण करें" : "Done"}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* Standard ChatGPT Input Bar */
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSendMessage();
+            }}
+            className="flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-lg p-1.5 focus-within:border-slate-400 focus-within:bg-white transition-colors max-w-3xl mx-auto"
+          >
+            {/* Camera / Photo Button */}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={loading || uploadingPhoto || voiceProcessing}
+              className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-200/50 rounded-md transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+              title={language === "hi" ? "फ़ोटो साक्ष्य अपलोड करें" : "Attach photo evidence (Camera)"}
+            >
+              <Camera className="w-4 h-4" />
+            </button>
+
+            {/* Microphone Button */}
+            <button
+              type="button"
+              onClick={startRecording}
+              disabled={loading || uploadingPhoto || voiceProcessing}
+              className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-200/50 rounded-md transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+              title={language === "hi" ? "माइक से बोलें (Whisper)" : "Speak grievance (Voice)"}
+            >
+              <Mic className="w-4 h-4" />
+            </button>
+
+            {/* Text Input */}
+            <input
+              type="text"
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              placeholder={
+                language === "hi"
+                  ? "समस्या का विवरण लिखें या माइक से बोलें..."
+                  : "Type your grievance or tap mic to speak in Hindi/English..."
+              }
+              disabled={loading || uploadingPhoto || voiceProcessing}
+              className="flex-1 text-xs px-2 py-1.5 bg-transparent focus:outline-hidden text-slate-900 placeholder:text-slate-400"
+            />
+
+            {/* Send Button */}
+            <button
+              type="submit"
+              disabled={loading || !inputText.trim() || uploadingPhoto || voiceProcessing}
+              className="bg-slate-900 hover:bg-slate-800 disabled:opacity-30 text-white p-2 rounded-md text-xs font-medium transition-colors cursor-pointer shrink-0"
+              title="Send"
+            >
+              {loading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </form>
+        )}
+      </div>
     </div>
   );
 };

@@ -32,14 +32,15 @@ router = APIRouter(
     status_code=status.HTTP_201_CREATED,
 )
 def create_case(
-    payload: CaseCreate,
+    payload: CaseCreate | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    case_payload = payload or CaseCreate()
     case = Case(
-        title=payload.title,
-        service_type=payload.service_type,
-        description=payload.description,
+        title=case_payload.title,
+        service_type=case_payload.service_type,
+        description=case_payload.description,
         user_id=current_user.id,
     )
 

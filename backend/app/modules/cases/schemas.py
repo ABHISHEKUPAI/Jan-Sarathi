@@ -16,11 +16,13 @@ class CaseCreate(BaseModel):
     )
 
     title: str = Field(
+        default="New Citizen Inquiry",
         min_length=1,
         max_length=200,
     )
 
     service_type: str = Field(
+        default="Municipal Grievance",
         min_length=1,
         max_length=80,
     )

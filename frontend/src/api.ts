@@ -1,12 +1,16 @@
 import type {
   AuthResponse,
   Case,
+  CaseApprovalResponse,
   ChatTurnResponse,
   DispatchReceipt,
   GrievanceTrackingResponse,
+  ImageQualityAssessment,
   Message,
   ReminderResponse,
   User,
+  VoiceTranscriptionResponse,
+  VoiceTurnResponse,
 } from "./types/api";
 
 const API_BASE = "/api/v1";
@@ -17,13 +21,19 @@ function getAuthHeader(): Record<string, string> {
 }
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const isFormData = options.body instanceof FormData;
+  const headers: Record<string, string> = {
+    ...getAuthHeader(),
+    ...(options.headers as Record<string, string>),
+  };
+
+  if (!isFormData && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
+
   const res = await fetch(`${API_BASE}${endpoint}`, {
     ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...getAuthHeader(),
-      ...options.headers,
-    },
+    headers,
   });
 
   if (!res.ok) {
@@ -62,7 +72,7 @@ export const api = {
     list: async (): Promise<Case[]> => {
       return request<Case[]>("/cases");
     },
-    create: async (title: string, serviceType = "Municipal Grievance", description?: string): Promise<Case> => {
+    create: async (title = "New Citizen Inquiry", serviceType = "Municipal Grievance", description?: string): Promise<Case> => {
       return request<Case>("/cases", {
         method: "POST",
         body: JSON.stringify({ title, service_type: serviceType, description }),
@@ -78,6 +88,12 @@ export const api = {
       return request<ChatTurnResponse>(`/cases/${caseId}/chat`, {
         method: "POST",
         body: JSON.stringify({ message, language }),
+      });
+    },
+    approve: async (caseId: string, payloadChecksum: string, notes?: string): Promise<CaseApprovalResponse> => {
+      return request<CaseApprovalResponse>(`/cases/${caseId}/approve`, {
+        method: "POST",
+        body: JSON.stringify({ payload_checksum_sha256: payloadChecksum, notes }),
       });
     },
   },
@@ -101,6 +117,45 @@ export const api = {
       return request<ReminderResponse>(`/complaints/${complaintId}/remind`, {
         method: "POST",
         body: JSON.stringify({ reason }),
+      });
+    },
+  },
+
+  voice: {
+    transcribe: async (audioBlob: Blob, language?: string): Promise<VoiceTranscriptionResponse> => {
+      const formData = new FormData();
+      formData.append("audio_file", audioBlob, "recording.webm");
+      const url = language ? `/voice/transcribe?language=${encodeURIComponent(language)}` : "/voice/transcribe";
+      return request<VoiceTranscriptionResponse>(url, {
+        method: "POST",
+        body: formData,
+      });
+    },
+    voiceTurn: async (caseId: string, audioBlob: Blob): Promise<VoiceTurnResponse> => {
+      const formData = new FormData();
+      formData.append("audio_file", audioBlob, "voice-input.webm");
+      return request<VoiceTurnResponse>(`/cases/${caseId}/voice-turn`, {
+        method: "POST",
+        body: formData,
+      });
+    },
+  },
+
+  vision: {
+    uploadEvidence: async (caseId: string, imageFile: File): Promise<ImageQualityAssessment> => {
+      const formData = new FormData();
+      formData.append("image_file", imageFile);
+      return request<ImageQualityAssessment>(`/cases/${caseId}/evidence`, {
+        method: "POST",
+        body: formData,
+      });
+    },
+    assessQuality: async (imageFile: File): Promise<ImageQualityAssessment> => {
+      const formData = new FormData();
+      formData.append("image_file", imageFile);
+      return request<ImageQualityAssessment>("/vision/assess-quality", {
+        method: "POST",
+        body: formData,
       });
     },
   },

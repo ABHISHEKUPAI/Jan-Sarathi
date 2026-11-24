@@ -76,14 +76,21 @@ def conversation_agent_node(state: JanSarathiGraphState) -> dict:
             "next_step": "wait_for_user_input",
         }
 
-    # Ask for the first missing field
-    first_missing = missing[0]
-    question = prompts.get(
-        first_missing,
-        "कृपया आगे की प्रक्रिया के लिए आवश्यक जानकारी साझा करें।"
-        if lang == "hi"
-        else "Please provide the required details to proceed.",
-    )
+    # Ask for missing fields (if both address and ward are missing, prompt for both together)
+    if "location_ward" in missing and "location_address" in missing:
+        question = (
+            "कृपया समस्या का नजदीकी पता, सड़क या कॉलोनी का नाम तथा वार्ड नंबर (जैसे: 'वार्ड 24, मानसरोवर') बताएं।"
+            if lang == "hi"
+            else "Please provide your street address or colony name and Municipal Ward number (e.g., 'Ward 24, Mansarovar')."
+        )
+    else:
+        first_missing = missing[0]
+        question = prompts.get(
+            first_missing,
+            "कृपया आगे की प्रक्रिया के लिए आवश्यक जानकारी साझा करें।"
+            if lang == "hi"
+            else "Please provide the required details to proceed.",
+        )
 
     return {
         "reply_message": question,

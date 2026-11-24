@@ -56,6 +56,20 @@ export interface ComplaintDraftSummary {
   expected_resolution_days?: number;
   is_complete: boolean;
   missing_fields: string[];
+  draft_description?: string;
+  payload_checksum_sha256?: string;
+  assigned_officer_tier?: string;
+  first_appellate_authority?: string;
+}
+
+export interface CaseApprovalResponse {
+  case_id: string;
+  complaint_id?: string;
+  status: string;
+  approved: boolean;
+  payload_checksum_sha256: string;
+  external_grievance_id?: string;
+  reply_message: string;
 }
 
 export interface ChatTurnResponse {
@@ -118,4 +132,44 @@ export interface ReminderResponse {
   previous_officer_tier: string;
   new_officer_tier: string;
   acknowledgement_message: string;
+}
+
+export interface ImageQualityAssessment {
+  is_valid: boolean;
+  width: number;
+  height: number;
+  blur_score: number;
+  is_blurry: boolean;
+  mean_brightness: number;
+  is_low_light: boolean;
+  is_overexposed: boolean;
+  has_exif_gps: boolean;
+  gps_latitude?: number | null;
+  gps_longitude?: number | null;
+  exif_timestamp?: string | null;
+  quality_verdict: string;
+  citizen_guidance_hi: string;
+  citizen_guidance_en: string;
+}
+
+export interface VoiceTurnResponse {
+  audio_transcript: string;
+  detected_language: string;
+  reply_message: string;
+  intent?: string | null;
+  category?: string | null;
+  missing_fields: string[];
+  requires_approval: boolean;
+  draft_description?: string | null;
+  approval_hash?: string | null;
+  expected_days?: number | null;
+  assigned_officer_tier?: string | null;
+}
+
+export interface VoiceTranscriptionResponse {
+  transcript: string;
+  language: string;
+  language_probability: number;
+  duration_seconds: number;
+  is_silent: boolean;
 }

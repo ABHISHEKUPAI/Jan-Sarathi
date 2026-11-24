@@ -103,7 +103,7 @@ def execute_agentic_case_turn(
 
         if final_state.get("citizen_approved") and not complaint.approved_at:
             complaint.approved_at = datetime.now(timezone.utc)
-            if complaint.status == ComplaintStatus.AWAITING_APPROVAL:
+            if complaint.status in (ComplaintStatus.DRAFT, ComplaintStatus.AWAITING_APPROVAL):
                 complaint.status = ComplaintStatus.APPROVED
 
         if final_state.get("expected_days"):

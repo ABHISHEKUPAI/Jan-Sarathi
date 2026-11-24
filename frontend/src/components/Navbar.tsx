@@ -1,5 +1,5 @@
 import React from "react";
-import { ShieldCheck, LogOut, Globe } from "lucide-react";
+import { ShieldCheck, LogOut, Globe, Menu } from "lucide-react";
 import type { User } from "../types/api";
 
 interface NavbarProps {
@@ -8,6 +8,7 @@ interface NavbarProps {
   onLanguageChange: (lang: "en" | "hi") => void;
   onLogout: () => void;
   onOpenAuth: () => void;
+  onToggleSidebar?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -16,71 +17,82 @@ export const Navbar: React.FC<NavbarProps> = ({
   onLanguageChange,
   onLogout,
   onOpenAuth,
+  onToggleSidebar,
 }) => {
   return (
     <header className="border-b border-slate-200 bg-white sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-        {/* Left: Branding */}
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded bg-slate-900 flex items-center justify-center text-white font-bold shadow-sm">
-            <ShieldCheck className="w-6 h-6 text-emerald-400" />
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between">
+        {/* Left: Branding & Mobile Menu */}
+        <div className="flex items-center space-x-2.5 sm:space-x-3">
+          {user && onToggleSidebar && (
+            <button
+              onClick={onToggleSidebar}
+              className="md:hidden p-1.5 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+              title="Toggle Cases Drawer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          )}
+
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-md bg-slate-900 flex items-center justify-center text-white shadow-2xs shrink-0">
+            <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
           </div>
+
           <div>
-            <div className="flex items-center space-x-2">
-              <span className="text-xl font-bold tracking-tight text-slate-900">
+            <div className="flex items-center space-x-1.5">
+              <span className="text-sm sm:text-base font-semibold tracking-tight text-slate-900">
                 JanSaarthi
               </span>
-              <span className="text-slate-400 font-light">|</span>
-              <span className="text-base font-semibold text-slate-700">
+              <span className="text-slate-300 font-light hidden sm:inline">|</span>
+              <span className="text-xs sm:text-sm font-medium text-slate-600 hidden sm:inline">
                 जनसारथी
               </span>
             </div>
-            <p className="text-xs text-slate-500 font-medium">
-              Citizen Assistance & Grievance Redressal Platform
+            <p className="text-[10px] sm:text-[11px] text-slate-400 font-normal hidden xs:block">
+              Jaipur Civic Assistance
             </p>
           </div>
         </div>
 
         {/* Right: Language, User Profile / Auth */}
-        <div className="flex items-center space-x-4">
+        <div className="flex items-center space-x-2 sm:space-x-3">
           {/* Language Selector */}
-          <div className="flex items-center border border-slate-200 rounded-md bg-slate-50 px-2 py-1 text-xs font-medium text-slate-700">
-            <Globe className="w-3.5 h-3.5 mr-1.5 text-slate-500" />
+          <div className="flex items-center border border-slate-200 rounded-md bg-slate-50 px-1.5 sm:px-2 py-0.5 text-xs text-slate-700">
+            <Globe className="w-3 h-3 mr-1 text-slate-400 hidden xs:inline" />
             <button
               onClick={() => onLanguageChange("en")}
-              className={`px-1.5 py-0.5 rounded ${
+              className={`px-1.5 py-0.5 rounded text-[11px] sm:text-xs transition-colors ${
                 language === "en"
-                  ? "bg-white font-semibold shadow-xs text-slate-900"
+                  ? "bg-white font-semibold text-slate-900 shadow-2xs"
                   : "text-slate-500 hover:text-slate-900"
               }`}
             >
-              English
+              EN
             </button>
-            <span className="text-slate-300 mx-1">|</span>
+            <span className="text-slate-300 mx-0.5">/</span>
             <button
               onClick={() => onLanguageChange("hi")}
-              className={`px-1.5 py-0.5 rounded ${
+              className={`px-1.5 py-0.5 rounded text-[11px] sm:text-xs transition-colors ${
                 language === "hi"
-                  ? "bg-white font-semibold shadow-xs text-slate-900"
+                  ? "bg-white font-semibold text-slate-900 shadow-2xs"
                   : "text-slate-500 hover:text-slate-900"
               }`}
             >
-              हिंदी
+              हिन्दी
             </button>
           </div>
 
           {user ? (
-            <div className="flex items-center space-x-3">
+            <div className="flex items-center space-x-2 sm:space-x-3">
               <div className="text-right hidden sm:block">
-                <p className="text-xs font-semibold text-slate-900 leading-tight">
+                <p className="text-xs font-medium text-slate-800 leading-tight">
                   {user.full_name}
                 </p>
-                <p className="text-[11px] text-slate-500">{user.email}</p>
               </div>
               <button
                 onClick={onLogout}
                 title="Logout"
-                className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-slate-100 rounded-md transition-colors"
+                className="p-1.5 text-slate-400 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -88,9 +100,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           ) : (
             <button
               onClick={onOpenAuth}
-              className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-3.5 py-2 rounded-md transition-colors shadow-xs"
+              className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-3 py-1.5 rounded-md transition-colors shadow-2xs"
             >
-              Sign In / Register
+              Sign In
             </button>
           )}
         </div>

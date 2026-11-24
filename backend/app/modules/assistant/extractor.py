@@ -20,10 +20,13 @@ CATEGORY_KEYWORDS: dict[str, list[str]] = {
     "street_lighting": [
         "street light",
         "streetlight",
+        "street lights",
         "street lamp",
         "light pole",
         "lamp post",
         "dark pole",
+        "dark street",
+        "broken light",
         "lighting",
         "flickering light",
         "स्ट्रीट लाइट",
@@ -226,11 +229,21 @@ def analyze_citizen_intent(
     all_text = " ".join((case_history or []) + [current_message])
     curr_lower = current_message.lower()
 
+    # Detect Hindi language
+    is_hindi = any(
+        "\u0900" <= char <= "\u097f" for char in current_message
+    ) or any(
+        w in curr_lower
+        for w in ["kahan", "kaise", "kitne", "hai", "kya", "madad", "chahiye"]
+    )
+    lang = "hi" if is_hindi else "en"
+
     # 1. Geographic boundary check
     if any(ob in curr_lower for ob in OUT_OF_BOUNDARY_KEYWORDS):
         return ExtractedEntities(
             intent="unsupported",
             is_out_of_boundary=True,
+            language=lang,
         )
 
     # 2. Extract Category

@@ -47,6 +47,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const handleQuickDemoLogin = async () => {
+    setError(null);
+    setLoading(true);
+    const demoEmail = "citizen@jansaarthi.in";
+    const demoPass = "Citizen@Jaipur123";
+    try {
+      try {
+        await api.auth.login(demoEmail, demoPass);
+      } catch {
+        await api.auth.register(demoEmail, demoPass, "Jaipur Citizen");
+        await api.auth.login(demoEmail, demoPass);
+      }
+      const u = await api.auth.getMe();
+      onSuccess(u);
+      onClose();
+    } catch {
+      setError("Demo login failed. Please register a test account below.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
       <div className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
@@ -75,6 +97,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               {error}
             </div>
           )}
+
+          <button
+            type="button"
+            onClick={handleQuickDemoLogin}
+            disabled={loading}
+            className="w-full flex items-center justify-center space-x-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold py-2.5 rounded-md transition-colors cursor-pointer"
+          >
+            <span>⚡ One-Click Citizen Demo Login</span>
+          </button>
+
+          <div className="flex items-center my-2">
+            <div className="flex-1 border-t border-slate-200" />
+            <span className="px-2 text-[10px] text-slate-400 uppercase font-medium">Or continue with credentials</span>
+            <div className="flex-1 border-t border-slate-200" />
+          </div>
 
           {isRegister && (
             <div>

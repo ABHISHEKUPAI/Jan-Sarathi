@@ -90,6 +90,7 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
         return {
             "intent": "unsupported",
             "is_out_of_boundary": True,
+            "language_code": analysis.language,
             "next_step": "out_of_boundary_agent",
         }
 

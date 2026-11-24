@@ -36,6 +36,10 @@ class ComplaintDraftSummary(BaseModel):
     expected_resolution_days: int | None = None
     is_complete: bool
     missing_fields: list[str] = []
+    draft_description: str | None = None
+    payload_checksum_sha256: str | None = None
+    assigned_officer_tier: str | None = None
+    first_appellate_authority: str | None = None
 
 
 class ChatTurnResponse(BaseModel):
