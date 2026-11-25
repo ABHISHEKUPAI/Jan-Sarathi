@@ -99,15 +99,20 @@ def seed_jaipur_registry(db: Session) -> None:
         ("IN-RJ-JAI-ZONE-MANSAROVAR", "Mansarovar Zone", "मानसरोवर ज़ोन", [
             ("IN-RJ-JAI-WARD-24", "Ward 24", "वार्ड 24"),
             ("IN-RJ-JAI-WARD-25", "Ward 25", "वार्ड 25"),
+            ("IN-RJ-JAI-WARD-52", "Ward 52", "वार्ड 52"),
+            ("IN-RJ-JAI-WARD-74", "Ward 74", "वार्ड 74"),
         ]),
         ("IN-RJ-JAI-ZONE-CIVILLINES", "Civil Lines Zone", "सिविल लाइन्स ज़ोन", [
             ("IN-RJ-JAI-WARD-42", "Ward 42", "वार्ड 42"),
             ("IN-RJ-JAI-WARD-43", "Ward 43", "वार्ड 43"),
+            ("IN-RJ-JAI-WARD-72", "Ward 72", "वार्ड 72"),
         ]),
         ("IN-RJ-JAI-ZONE-SANGANER", "Sanganer Zone", "सांगानेर ज़ोन", [
             ("IN-RJ-JAI-WARD-75", "Ward 75", "वार्ड 75"),
+            ("IN-RJ-JAI-WARD-76", "Ward 76", "वार्ड 76"),
         ]),
         ("IN-RJ-JAI-ZONE-HAWAMAHAL", "Hawa Mahal Zone", "हवा महल ज़ोन", [
+            ("IN-RJ-JAI-WARD-68", "Ward 68", "वार्ड 68"),
             ("IN-RJ-JAI-WARD-91", "Ward 91", "वार्ड 91"),
         ]),
         ("IN-RJ-JAI-ZONE-VIDHYADHAR", "Vidhyadhar Nagar Zone", "विद्याधर नगर ज़ोन", [

@@ -15,6 +15,7 @@ import app.modules.knowledge.models  # noqa: F401
 
 from app.agents.graphs.grievance_graph import grievance_graph
 from app.db.session import get_db
+from app.modules.admin.router import router as admin_router
 from app.modules.assistant.router import router as assistant_router
 from app.modules.auth.router import router as auth_router
 from app.modules.cases.router import router as cases_router
@@ -138,5 +139,10 @@ app.include_router(
 
 app.include_router(
     streaming_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    admin_router,
     prefix="/api/v1",
 )

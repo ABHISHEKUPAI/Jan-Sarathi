@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.session import get_db
-from app.modules.auth.models import User
+from app.modules.auth.models import User, UserRole
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -77,3 +77,34 @@ def get_current_user(
         )
 
     return user
+
+
+def _require_role(user: User, allowed_roles: tuple[UserRole, ...], detail: str) -> User:
+    if user.role not in allowed_roles:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=detail,
+        )
+    return user
+
+
+def require_official(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Allow access to government officials and main authorities."""
+    return _require_role(
+        current_user,
+        (UserRole.OFFICIAL, UserRole.AUTHORITY_ADMIN),
+        "Government official or authority privileges required",
+    )
+
+
+def require_authority_admin(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    """Allow access strictly to main authority administrators."""
+    return _require_role(
+        current_user,
+        (UserRole.AUTHORITY_ADMIN,),
+        "Main authority administrator privileges required",
+    )
