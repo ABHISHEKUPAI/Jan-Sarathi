@@ -73,8 +73,23 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 Official Grievance ID
               </span>
-              <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold px-2 py-0.5 rounded">
-                TRANSMITTED TO PORTAL
+              <span
+                className={`text-xs font-bold px-2 py-0.5 rounded border uppercase ${
+                  trackingData.status === "resolved" ||
+                  trackingData.status === "closed"
+                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                    : trackingData.status === "rejected"
+                    ? "bg-rose-50 text-rose-800 border-rose-200"
+                    : trackingData.status === "in_progress"
+                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                    : trackingData.status === "acknowledged"
+                    ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                    : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                }`}
+              >
+                {trackingData.status === "submitted"
+                  ? "TRANSMITTED TO PORTAL"
+                  : trackingData.status.replace("_", " ")}
               </span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 mt-1 font-mono">
@@ -129,10 +144,18 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
             </div>
             <p
               className={`text-sm font-bold ${
-                trackingData.is_overdue ? "text-rose-600" : "text-emerald-700"
+                trackingData.status === "resolved" ||
+                trackingData.status === "closed"
+                  ? "text-emerald-700"
+                  : trackingData.is_overdue
+                  ? "text-rose-600"
+                  : "text-emerald-700"
               }`}
             >
-              {trackingData.is_overdue
+              {trackingData.status === "resolved" ||
+              trackingData.status === "closed"
+                ? "Resolved by Authority"
+                : trackingData.is_overdue
                 ? `SLA Breached (${trackingData.days_overdue}d overdue)`
                 : `${trackingData.days_remaining} Days Remaining`}
             </p>
@@ -211,7 +234,17 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                 (Executive Engineer / Additional Commissioner).
               </p>
 
-              {showRemindForm ? (
+              {trackingData.status === "resolved" ||
+              trackingData.status === "closed" ||
+              trackingData.status === "rejected" ? (
+                <div className="mt-4 p-3 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                  This grievance has reached status{" "}
+                  <strong className="uppercase">
+                    {trackingData.status.replace("_", " ")}
+                  </strong>
+                  . Check the lifecycle timeline above for official remarks.
+                </div>
+              ) : showRemindForm ? (
                 <form onSubmit={handleRemindSubmit} className="mt-4 space-y-3 bg-white p-4 rounded-md border border-amber-200">
                   <label className="block text-xs font-semibold text-slate-800">
                     Reason for Reminder / Escalation

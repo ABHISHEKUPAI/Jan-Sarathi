@@ -24,6 +24,9 @@ import type {
 } from "../../types/api";
 import { AreaPriorityPanel } from "./AreaPriorityPanel";
 import { AdminComplaintDrawer } from "./AdminComplaintDrawer";
+import { OfficialWatchlistTab } from "./OfficialWatchlistTab";
+import { OfficialScorecardModal } from "./OfficialScorecardModal";
+import { OfficialsManagementModal } from "./OfficialsManagementModal";
 import {
   ComplaintStatusBadge,
   PriorityBadge,
@@ -65,6 +68,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
   const [selectedComplaintId, setSelectedComplaintId] = useState<string | null>(
     null
   );
+  const [selectedOfficialId, setSelectedOfficialId] = useState<string | null>(
+    null
+  );
+  const [isOfficialsModalOpen, setIsOfficialsModalOpen] = useState(false);
+  const [watchlistRefreshSignal, setWatchlistRefreshSignal] = useState(0);
 
   // Notice response state for regular officials
   const [respondingNoticeId, setRespondingNoticeId] = useState<string | null>(
@@ -237,11 +245,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
               </div>
             )}
 
+            {isMainAuthority && (
+              <button
+                type="button"
+                onClick={() => setIsOfficialsModalOpen(true)}
+                className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shadow-2xs"
+              >
+                <Users className="w-3.5 h-3.5 text-slate-600" />
+                <span>Manage Officials</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
                 loadMetadata();
                 loadPriorityAndQueue();
+                setWatchlistRefreshSignal((s) => s + 1);
               }}
               className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shadow-2xs"
             >
@@ -640,10 +660,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
             </section>
           </>
         ) : (
-          <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
-            <Users className="w-6 h-6 mx-auto mb-2 text-slate-400" />
-            <p>Accountability Watchlist module loading in next segment.</p>
-          </div>
+          <OfficialWatchlistTab
+            authorities={authorities}
+            onInspectOfficial={(officialId) =>
+              setSelectedOfficialId(officialId)
+            }
+            refreshSignal={watchlistRefreshSignal}
+          />
         )}
       </div>
 
@@ -657,8 +680,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
         onUpdated={() => {
           loadPriorityAndQueue();
           loadMetadata();
+          setWatchlistRefreshSignal((s) => s + 1);
         }}
       />
+
+      {/* Official Scorecard & Show-Cause Notice Modal */}
+      <OfficialScorecardModal
+        officialId={selectedOfficialId}
+        onClose={() => setSelectedOfficialId(null)}
+        onOpenComplaint={(cid) => {
+          setSelectedOfficialId(null);
+          setSelectedComplaintId(cid);
+        }}
+        onUpdated={() => {
+          loadMetadata();
+          setWatchlistRefreshSignal((s) => s + 1);
+        }}
+      />
+
+      {/* Official Provisioning Modal */}
+      {isMainAuthority && (
+        <OfficialsManagementModal
+          isOpen={isOfficialsModalOpen}
+          onClose={() => setIsOfficialsModalOpen(false)}
+          authorities={authorities}
+          officials={officials}
+          onRefresh={() => {
+            loadMetadata();
+            setWatchlistRefreshSignal((s) => s + 1);
+          }}
+        />
+      )}
     </div>
   );
 };
