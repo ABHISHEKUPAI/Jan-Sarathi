@@ -404,6 +404,7 @@ def _get_scoped_complaint_or_403(
 ) -> Complaint:
     complaint = db.scalar(
         select(Complaint)
+        .execution_options(populate_existing=True)
         .options(
             joinedload(Complaint.user),
             joinedload(Complaint.assigned_official),
@@ -563,6 +564,7 @@ def update_complaint_status(
     )
 
     db.commit()
+    db.expire(complaint)
     return get_admin_complaint_detail(db, actor, complaint_id)
 
 
@@ -635,6 +637,7 @@ def reassign_complaint(
     )
 
     db.commit()
+    db.expire(complaint)
     return get_admin_complaint_detail(db, actor, complaint_id)
 
 
@@ -676,4 +679,5 @@ def override_complaint_priority(
     )
 
     db.commit()
+    db.expire(complaint)
     return get_admin_complaint_detail(db, actor, complaint_id)
