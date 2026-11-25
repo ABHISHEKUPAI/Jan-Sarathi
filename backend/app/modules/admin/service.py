@@ -7,8 +7,14 @@ from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.security import hash_password
+from app.modules.admin.accountability import (
+    OfficialAccountabilityRecord,
+    compute_official_accountability,
+)
 from app.modules.admin.priority import (
     ACTIVE_QUEUE_STATUSES,
     ADMIN_VISIBLE_STATUSES,
@@ -20,6 +26,8 @@ from app.modules.admin.priority import (
     resolve_complaint_area,
 )
 from app.modules.admin.schemas import (
+    AccountabilityWatchlistResponse,
+    AccountabilityWatchlistSummary,
     AdminComplaintDetailResponse,
     AdminComplaintEventItem,
     AdminComplaintItem,
@@ -30,10 +38,24 @@ from app.modules.admin.schemas import (
     AdminStatusUpdateRequest,
     AreaPriorityOverviewResponse,
     AreaPrioritySummary,
+    IssueNoticeRequest,
+    OfficialAccountabilitySummary,
+    OfficialAccountResponse,
+    OfficialCreateRequest,
+    OfficialNoticeItem,
+    OfficialScorecardResponse,
+    OfficialUpdateRequest,
     PriorityFactorSchema,
+    RespondNoticeRequest,
 )
 from app.modules.auth.models import User, UserRole
-from app.modules.complaints.models import Complaint, ComplaintEvent, ComplaintStatus
+from app.modules.complaints.models import (
+    Complaint,
+    ComplaintEvent,
+    ComplaintStatus,
+    NoticeStatus,
+    OfficialAccountabilityNotice,
+)
 from app.modules.jurisdiction.models import Authority, Jurisdiction, JurisdictionLevel
 from app.modules.jurisdiction.service import get_jurisdiction_subtree_ids
 
@@ -681,3 +703,494 @@ def override_complaint_priority(
     db.commit()
     db.expire(complaint)
     return get_admin_complaint_detail(db, actor, complaint_id)
+
+
+def _to_accountability_summary(
+    rec: OfficialAccountabilityRecord,
+) -> OfficialAccountabilitySummary:
+    return OfficialAccountabilitySummary(
+        official_id=rec.official.id,
+        full_name=rec.official.full_name,
+        email=rec.official.email,
+        designation=rec.official.designation,
+        is_active=rec.official.is_active,
+        authority_id=rec.official.authority_id,
+        authority_name=rec.authority_name,
+        jurisdiction_id=rec.official.jurisdiction_id,
+        jurisdiction_name=rec.jurisdiction_name,
+        total_assigned=rec.total_assigned,
+        open_assigned=rec.open_assigned,
+        resolved_count=rec.resolved_count,
+        unacknowledged_count=rec.unacknowledged_count,
+        unacknowledged_overdue_count=rec.unacknowledged_overdue_count,
+        stale_in_progress_count=rec.stale_in_progress_count,
+        sla_breached_count=rec.sla_breached_count,
+        ignored_repeated_complaints_count=rec.ignored_repeated_complaints_count,
+        total_reminders_received=rec.total_reminders_received,
+        chronic_repeat_clusters=rec.chronic_repeat_clusters,
+        reopened_complaints_count=rec.reopened_complaints_count,
+        avg_first_response_hours=rec.avg_first_response_hours,
+        avg_resolution_hours=rec.avg_resolution_hours,
+        open_notices_count=rec.open_notices_count,
+        total_notices_count=rec.total_notices_count,
+        inaction_risk_score=rec.inaction_risk_score,
+        risk_status=rec.risk_status,
+        risk_reasons=rec.risk_reasons,
+    )
+
+
+def _to_notice_item(notice: OfficialAccountabilityNotice) -> OfficialNoticeItem:
+    return OfficialNoticeItem(
+        id=notice.id,
+        official_id=notice.official_id,
+        official_name=notice.official.full_name if notice.official else None,
+        official_email=notice.official.email if notice.official else None,
+        official_designation=notice.official.designation if notice.official else None,
+        issued_by_id=notice.issued_by_id,
+        issued_by_name=notice.issued_by.full_name if notice.issued_by else None,
+        complaint_id=notice.complaint_id,
+        external_grievance_id=(
+            notice.complaint.external_grievance_id if notice.complaint else None
+        ),
+        jurisdiction_id=notice.jurisdiction_id,
+        jurisdiction_name=notice.jurisdiction.name if notice.jurisdiction else None,
+        notice_type=notice.notice_type,
+        status=notice.status,
+        reason=notice.reason,
+        repeated_complaint_count_snapshot=notice.repeated_complaint_count_snapshot,
+        official_response=notice.official_response,
+        responded_at=notice.responded_at,
+        resolved_at=notice.resolved_at,
+        created_at=notice.created_at,
+    )
+
+
+def get_official_accountability_watchlist(
+    db: Session,
+    actor: User,
+    risk_status: str | None = None,
+    authority_id: UUID | None = None,
+    jurisdiction_id: UUID | None = None,
+    only_flagged: bool = False,
+) -> AccountabilityWatchlistResponse:
+    """Return officials ranked by inaction and ignored repeated complaints."""
+    records = compute_official_accountability(
+        db=db,
+        actor=actor,
+        authority_id=authority_id,
+        jurisdiction_id=jurisdiction_id,
+    )
+
+    summary = AccountabilityWatchlistSummary(
+        total_officials=len(records),
+        non_responsive_count=sum(1 for r in records if r.risk_status == "NON_RESPONSIVE"),
+        at_risk_count=sum(1 for r in records if r.risk_status == "AT_RISK"),
+        on_track_count=sum(1 for r in records if r.risk_status == "ON_TRACK"),
+        total_ignored_repeated_complaints=sum(
+            r.ignored_repeated_complaints_count for r in records
+        ),
+        open_notices_count=sum(r.open_notices_count for r in records),
+    )
+
+    filtered = records
+    if risk_status:
+        rs_upper = risk_status.strip().upper()
+        filtered = [r for r in filtered if r.risk_status == rs_upper]
+    if only_flagged:
+        filtered = [r for r in filtered if r.risk_status != "ON_TRACK"]
+
+    return AccountabilityWatchlistResponse(
+        summary=summary,
+        officials=[_to_accountability_summary(r) for r in filtered],
+    )
+
+
+def get_official_scorecard(
+    db: Session,
+    actor: User,
+    official_id: UUID,
+) -> OfficialScorecardResponse:
+    """Return full inaction metrics, stalled/repeated complaints, and notices for an official."""
+    records = compute_official_accountability(db=db, actor=actor)
+    match = next((r for r in records if r.official.id == official_id), None)
+    if match is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Official account not found in your jurisdiction",
+        )
+
+    open_items = [
+        _to_admin_item(rec.complaint, rec.area, rec.score)
+        for rec in match.assigned_records
+        if rec.complaint.status in ACTIVE_QUEUE_STATUSES
+    ]
+    open_items.sort(key=_priority_sort_key)
+
+    stalled_items = [
+        item
+        for item in open_items
+        if item.is_repeated_unactioned
+        or item.is_unacknowledged_alert
+        or item.is_overdue
+        or item.is_stale_in_progress
+    ]
+
+    notices = list(
+        db.scalars(
+            select(OfficialAccountabilityNotice)
+            .options(
+                joinedload(OfficialAccountabilityNotice.official),
+                joinedload(OfficialAccountabilityNotice.issued_by),
+                joinedload(OfficialAccountabilityNotice.complaint),
+                joinedload(OfficialAccountabilityNotice.jurisdiction),
+            )
+            .where(OfficialAccountabilityNotice.official_id == official_id)
+            .order_by(OfficialAccountabilityNotice.created_at.desc())
+        )
+        .unique()
+        .all()
+    )
+
+    return OfficialScorecardResponse(
+        accountability=_to_accountability_summary(match),
+        stalled_and_repeated_complaints=stalled_items,
+        all_open_complaints=open_items,
+        notices=[_to_notice_item(n) for n in notices],
+    )
+
+
+def issue_official_notice(
+    db: Session,
+    actor: User,
+    official_id: UUID,
+    payload: IssueNoticeRequest,
+) -> OfficialNoticeItem:
+    """Issue a formal warning / show-cause notice against a non-responsive official."""
+    records = compute_official_accountability(db=db, actor=actor)
+    match = next((r for r in records if r.official.id == official_id), None)
+    if match is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Official account not found in your jurisdiction",
+        )
+
+    complaint: Complaint | None = None
+    if payload.complaint_id is not None:
+        complaint = db.get(Complaint, payload.complaint_id)
+        if complaint is None or complaint.status not in ADMIN_VISIBLE_STATUSES:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Referenced complaint not found",
+            )
+
+    jur_id = payload.jurisdiction_id or (
+        complaint.jurisdiction_id if complaint else match.official.jurisdiction_id
+    )
+    if jur_id is not None and db.get(Jurisdiction, jur_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Referenced jurisdiction not found",
+        )
+
+    now = datetime.now(UTC)
+    notice = OfficialAccountabilityNotice(
+        official_id=match.official.id,
+        issued_by_id=actor.id,
+        complaint_id=complaint.id if complaint else None,
+        jurisdiction_id=jur_id,
+        notice_type=payload.notice_type,
+        status=NoticeStatus.OPEN,
+        reason=payload.reason,
+        repeated_complaint_count_snapshot=match.ignored_repeated_complaints_count,
+        created_at=now,
+    )
+    db.add(notice)
+
+    if complaint is not None:
+        db.add(
+            ComplaintEvent(
+                complaint_id=complaint.id,
+                actor_user_id=actor.id,
+                actor_role=actor.role.value,
+                event_type="notice_issued",
+                title=f"Supervisory {payload.notice_type.value.replace('_', ' ').title()} Issued",
+                description=f"{actor.full_name} issued {payload.notice_type.value} to {match.official.full_name}: {payload.reason}",
+                from_status=complaint.status.value,
+                to_status=complaint.status.value,
+                officer_tier=complaint.assigned_officer_tier,
+                created_at=now,
+            )
+        )
+
+    db.commit()
+    loaded = db.scalar(
+        select(OfficialAccountabilityNotice)
+        .options(
+            joinedload(OfficialAccountabilityNotice.official),
+            joinedload(OfficialAccountabilityNotice.issued_by),
+            joinedload(OfficialAccountabilityNotice.complaint),
+            joinedload(OfficialAccountabilityNotice.jurisdiction),
+        )
+        .where(OfficialAccountabilityNotice.id == notice.id)
+    )
+    assert loaded is not None
+    return _to_notice_item(loaded)
+
+
+def list_notices(
+    db: Session,
+    actor: User,
+    official_id: UUID | None = None,
+    status_filter: NoticeStatus | None = None,
+) -> list[OfficialNoticeItem]:
+    """List accountability notices (scoped strictly to self for regular officials)."""
+    stmt = (
+        select(OfficialAccountabilityNotice)
+        .options(
+            joinedload(OfficialAccountabilityNotice.official),
+            joinedload(OfficialAccountabilityNotice.issued_by),
+            joinedload(OfficialAccountabilityNotice.complaint),
+            joinedload(OfficialAccountabilityNotice.jurisdiction),
+        )
+        .order_by(OfficialAccountabilityNotice.created_at.desc())
+    )
+
+    if actor.role == UserRole.OFFICIAL:
+        stmt = stmt.where(OfficialAccountabilityNotice.official_id == actor.id)
+    elif official_id is not None:
+        stmt = stmt.where(OfficialAccountabilityNotice.official_id == official_id)
+
+    if status_filter is not None:
+        stmt = stmt.where(OfficialAccountabilityNotice.status == status_filter)
+
+    rows = list(db.scalars(stmt).unique().all())
+    return [_to_notice_item(r) for r in rows]
+
+
+def respond_to_notice(
+    db: Session,
+    actor: User,
+    notice_id: UUID,
+    payload: RespondNoticeRequest,
+) -> OfficialNoticeItem:
+    """Allow the flagged official to record an action response on an open notice."""
+    notice = db.scalar(
+        select(OfficialAccountabilityNotice)
+        .options(
+            joinedload(OfficialAccountabilityNotice.official),
+            joinedload(OfficialAccountabilityNotice.issued_by),
+            joinedload(OfficialAccountabilityNotice.complaint),
+            joinedload(OfficialAccountabilityNotice.jurisdiction),
+        )
+        .where(OfficialAccountabilityNotice.id == notice_id)
+    )
+    if notice is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Accountability notice not found",
+        )
+    if notice.official_id != actor.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the targeted official can respond to this notice",
+        )
+    if notice.status == NoticeStatus.RESOLVED:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Notice has already been resolved",
+        )
+
+    now = datetime.now(UTC)
+    notice.official_response = payload.response
+    notice.responded_at = now
+    notice.status = NoticeStatus.RESPONDED
+    db.commit()
+    db.refresh(notice)
+    return _to_notice_item(notice)
+
+
+def resolve_notice(
+    db: Session,
+    actor: User,
+    notice_id: UUID,
+) -> OfficialNoticeItem:
+    """Allow the main authority to mark an accountability notice resolved."""
+    notice = db.scalar(
+        select(OfficialAccountabilityNotice)
+        .options(
+            joinedload(OfficialAccountabilityNotice.official),
+            joinedload(OfficialAccountabilityNotice.issued_by),
+            joinedload(OfficialAccountabilityNotice.complaint),
+            joinedload(OfficialAccountabilityNotice.jurisdiction),
+        )
+        .where(OfficialAccountabilityNotice.id == notice_id)
+    )
+    if notice is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Accountability notice not found",
+        )
+
+    notice.status = NoticeStatus.RESOLVED
+    notice.resolved_at = datetime.now(UTC)
+    db.commit()
+    db.refresh(notice)
+    return _to_notice_item(notice)
+
+
+def _to_official_account_response(user: User) -> OfficialAccountResponse:
+    return OfficialAccountResponse(
+        id=user.id,
+        full_name=user.full_name,
+        email=user.email,
+        role=user.role,
+        designation=user.designation,
+        authority_id=user.authority_id,
+        authority_name=user.authority.name if user.authority else None,
+        jurisdiction_id=user.jurisdiction_id,
+        jurisdiction_name=user.jurisdiction.name if user.jurisdiction else None,
+        is_active=user.is_active,
+        created_at=user.created_at,
+    )
+
+
+def list_official_accounts(
+    db: Session,
+    actor: User,
+) -> list[OfficialAccountResponse]:
+    """List all government official and authority admin accounts in scope."""
+    stmt = (
+        select(User)
+        .options(joinedload(User.authority), joinedload(User.jurisdiction))
+        .where(User.role.in_([UserRole.OFFICIAL, UserRole.AUTHORITY_ADMIN]))
+        .order_by(User.role.desc(), User.full_name.asc())
+    )
+    users = list(db.scalars(stmt).unique().all())
+    allowed_jur = (
+        get_jurisdiction_subtree_ids(db, actor.jurisdiction_id)
+        if actor.jurisdiction_id
+        else None
+    )
+    return [
+        _to_official_account_response(u)
+        for u in users
+        if allowed_jur is None
+        or u.jurisdiction_id is None
+        or u.jurisdiction_id in allowed_jur
+    ]
+
+
+def create_official_account(
+    db: Session,
+    payload: OfficialCreateRequest,
+) -> OfficialAccountResponse:
+    """Provision a new government official or main authority account."""
+    email_norm = str(payload.email).lower()
+    if db.scalar(select(User).where(User.email == email_norm)) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email already registered",
+        )
+
+    if payload.authority_id is not None and db.get(Authority, payload.authority_id) is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Authority not found",
+        )
+    if (
+        payload.jurisdiction_id is not None
+        and db.get(Jurisdiction, payload.jurisdiction_id) is None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Jurisdiction not found",
+        )
+
+    user = User(
+        full_name=payload.full_name,
+        email=email_norm,
+        hashed_password=hash_password(payload.password),
+        role=payload.role,
+        designation=payload.designation,
+        authority_id=payload.authority_id,
+        jurisdiction_id=payload.jurisdiction_id,
+        is_active=True,
+    )
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email already registered",
+        ) from exc
+
+    loaded = db.scalar(
+        select(User)
+        .options(joinedload(User.authority), joinedload(User.jurisdiction))
+        .where(User.id == user.id)
+    )
+    assert loaded is not None
+    return _to_official_account_response(loaded)
+
+
+def update_official_account(
+    db: Session,
+    actor: User,
+    user_id: UUID,
+    payload: OfficialUpdateRequest,
+) -> OfficialAccountResponse:
+    """Update designation, authority wing, jurisdiction scope, or active status of an official."""
+    user = db.scalar(
+        select(User)
+        .options(joinedload(User.authority), joinedload(User.jurisdiction))
+        .where(User.id == user_id)
+    )
+    if user is None or user.role == UserRole.CITIZEN:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Official account not found",
+        )
+
+    if user.id == actor.id and payload.is_active is False:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cannot deactivate your own active authority session",
+        )
+
+    update_data = payload.model_dump(exclude_unset=True)
+    if (
+        "authority_id" in update_data
+        and update_data["authority_id"] is not None
+        and db.get(Authority, update_data["authority_id"]) is None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Authority not found",
+        )
+    if (
+        "jurisdiction_id" in update_data
+        and update_data["jurisdiction_id"] is not None
+        and db.get(Jurisdiction, update_data["jurisdiction_id"]) is None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Jurisdiction not found",
+        )
+
+    for field, val in update_data.items():
+        setattr(user, field, val)
+
+    db.commit()
+    db.expire(user)
+    loaded = db.scalar(
+        select(User)
+        .execution_options(populate_existing=True)
+        .options(joinedload(User.authority), joinedload(User.jurisdiction))
+        .where(User.id == user.id)
+    )
+    assert loaded is not None
+    return _to_official_account_response(loaded)
+
+

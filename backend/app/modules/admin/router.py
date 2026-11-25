@@ -11,17 +11,25 @@ from app.core.security import create_access_token, verify_password
 from app.db.session import get_db
 from app.modules.admin import service
 from app.modules.admin.schemas import (
+    AccountabilityWatchlistResponse,
     AdminComplaintDetailResponse,
     AdminComplaintQueueResponse,
     AdminPriorityOverrideRequest,
     AdminReassignRequest,
     AdminStatusUpdateRequest,
     AreaPriorityOverviewResponse,
+    IssueNoticeRequest,
+    OfficialAccountResponse,
+    OfficialCreateRequest,
+    OfficialNoticeItem,
+    OfficialScorecardResponse,
+    OfficialUpdateRequest,
+    RespondNoticeRequest,
 )
 from app.modules.auth.dependencies import require_authority_admin, require_official
 from app.modules.auth.models import User, UserRole
 from app.modules.auth.schemas import TokenResponse, UserLogin
-from app.modules.complaints.models import ComplaintStatus
+from app.modules.complaints.models import ComplaintStatus, NoticeStatus
 
 router = APIRouter(
     prefix="/admin",
@@ -219,5 +227,175 @@ def override_complaint_priority(
         db=db,
         actor=current_admin,
         complaint_id=complaint_id,
+        payload=payload,
+    )
+
+
+@router.get(
+    "/officials/accountability",
+    response_model=AccountabilityWatchlistResponse,
+    summary="Track government officials ranked by inaction and ignored repeated complaints",
+)
+def get_officials_accountability_watchlist(
+    risk_status: str | None = Query(default=None),
+    authority_id: UUID | None = Query(default=None),
+    jurisdiction_id: UUID | None = Query(default=None),
+    only_flagged: bool = Query(default=False),
+    current_admin: User = Depends(require_authority_admin),
+    db: Session = Depends(get_db),
+) -> AccountabilityWatchlistResponse:
+    """Return officials ranked worst-first by unactioned repeated complaints and SLA breaches."""
+    return service.get_official_accountability_watchlist(
+        db=db,
+        actor=current_admin,
+        risk_status=risk_status,
+        authority_id=authority_id,
+        jurisdiction_id=jurisdiction_id,
+        only_flagged=only_flagged,
+    )
+
+
+@router.get(
+    "/officials/{official_id}/scorecard",
+    response_model=OfficialScorecardResponse,
+    summary="Inspect an official's inaction scorecard, stalled complaints, and notices",
+)
+def get_official_scorecard(
+    official_id: UUID,
+    current_admin: User = Depends(require_authority_admin),
+    db: Session = Depends(get_db),
+) -> OfficialScorecardResponse:
+    """Return detailed accountability breakdown and stalled cases for an official."""
+    return service.get_official_scorecard(
+        db=db,
+        actor=current_admin,
+        official_id=official_id,
+    )
+
+
+@router.post(
+    "/officials/{official_id}/notices",
+    response_model=OfficialNoticeItem,
+    status_code=status.HTTP_201_CREATED,
+    summary="Issue a formal warning or show-cause notice to a non-responsive official",
+)
+def issue_official_notice(
+    official_id: UUID,
+    payload: IssueNoticeRequest,
+    current_admin: User = Depends(require_authority_admin),
+    db: Session = Depends(get_db),
+) -> OfficialNoticeItem:
+    """Record a supervisory notice against an official failing to act on repeated complaints."""
+    return service.issue_official_notice(
+        db=db,
+        actor=current_admin,
+        official_id=official_id,
+        payload=payload,
+    )
+
+
+@router.get(
+    "/notices",
+    response_model=list[OfficialNoticeItem],
+    summary="List accountability notices (self-scoped for officials, full list for main authority)",
+)
+def list_accountability_notices(
+    official_id: UUID | None = Query(default=None),
+    status_filter: NoticeStatus | None = Query(default=None, alias="status"),
+    current_official: User = Depends(require_official),
+    db: Session = Depends(get_db),
+) -> list[OfficialNoticeItem]:
+    """List formal warning/show-cause notices."""
+    return service.list_notices(
+        db=db,
+        actor=current_official,
+        official_id=official_id,
+        status_filter=status_filter,
+    )
+
+
+@router.post(
+    "/notices/{notice_id}/respond",
+    response_model=OfficialNoticeItem,
+    summary="Submit an official explanation / action update for an accountability notice",
+)
+def respond_to_accountability_notice(
+    notice_id: UUID,
+    payload: RespondNoticeRequest,
+    current_official: User = Depends(require_official),
+    db: Session = Depends(get_db),
+) -> OfficialNoticeItem:
+    """Record official response on a targeted notice."""
+    return service.respond_to_notice(
+        db=db,
+        actor=current_official,
+        notice_id=notice_id,
+        payload=payload,
+    )
+
+
+@router.patch(
+    "/notices/{notice_id}/resolve",
+    response_model=OfficialNoticeItem,
+    summary="Close an accountability notice after supervisory review",
+)
+def resolve_accountability_notice(
+    notice_id: UUID,
+    current_admin: User = Depends(require_authority_admin),
+    db: Session = Depends(get_db),
+) -> OfficialNoticeItem:
+    """Resolve an accountability notice under main authority sign-off."""
+    return service.resolve_notice(
+        db=db,
+        actor=current_admin,
+        notice_id=notice_id,
+    )
+
+
+@router.get(
+    "/officials",
+    response_model=list[OfficialAccountResponse],
+    summary="List government official and authority accounts",
+)
+def list_officials(
+    current_admin: User = Depends(require_authority_admin),
+    db: Session = Depends(get_db),
+) -> list[OfficialAccountResponse]:
+    """List scoped government official accounts."""
+    return service.list_official_accounts(db=db, actor=current_admin)
+
+
+@router.post(
+    "/officials",
+    response_model=OfficialAccountResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Provision a new government official or authority administrator account",
+)
+def create_official(
+    payload: OfficialCreateRequest,
+    current_admin: User = Depends(require_authority_admin),
+    db: Session = Depends(get_db),
+) -> OfficialAccountResponse:
+    """Create a new scoped official account."""
+    del current_admin
+    return service.create_official_account(db=db, payload=payload)
+
+
+@router.patch(
+    "/officials/{user_id}",
+    response_model=OfficialAccountResponse,
+    summary="Update official role, wing, jurisdiction scope, or active status",
+)
+def update_official(
+    user_id: UUID,
+    payload: OfficialUpdateRequest,
+    current_admin: User = Depends(require_authority_admin),
+    db: Session = Depends(get_db),
+) -> OfficialAccountResponse:
+    """Modify an existing official account."""
+    return service.update_official_account(
+        db=db,
+        actor=current_admin,
+        user_id=user_id,
         payload=payload,
     )

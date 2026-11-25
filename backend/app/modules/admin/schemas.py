@@ -4,9 +4,10 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.modules.complaints.models import ComplaintStatus
+from app.modules.auth.models import UserRole
+from app.modules.complaints.models import ComplaintStatus, NoticeStatus, NoticeType
 
 
 class PriorityFactorSchema(BaseModel):
@@ -155,3 +156,132 @@ class AdminPriorityOverrideRequest(BaseModel):
 
     priority_override: int | None = Field(default=None, ge=0, le=200)
     reason: str = Field(min_length=5, max_length=500)
+
+
+class OfficialAccountabilitySummary(BaseModel):
+    official_id: UUID
+    full_name: str
+    email: EmailStr
+    designation: str | None = None
+    is_active: bool
+    authority_id: UUID | None = None
+    authority_name: str | None = None
+    jurisdiction_id: UUID | None = None
+    jurisdiction_name: str | None = None
+    total_assigned: int
+    open_assigned: int
+    resolved_count: int
+    unacknowledged_count: int
+    unacknowledged_overdue_count: int
+    stale_in_progress_count: int
+    sla_breached_count: int
+    ignored_repeated_complaints_count: int
+    total_reminders_received: int
+    chronic_repeat_clusters: int
+    reopened_complaints_count: int
+    avg_first_response_hours: float | None = None
+    avg_resolution_hours: float | None = None
+    open_notices_count: int
+    total_notices_count: int
+    inaction_risk_score: int
+    risk_status: str
+    risk_reasons: list[str] = Field(default_factory=list)
+
+
+class AccountabilityWatchlistSummary(BaseModel):
+    total_officials: int
+    non_responsive_count: int
+    at_risk_count: int
+    on_track_count: int
+    total_ignored_repeated_complaints: int
+    open_notices_count: int
+
+
+class AccountabilityWatchlistResponse(BaseModel):
+    summary: AccountabilityWatchlistSummary
+    officials: list[OfficialAccountabilitySummary]
+
+
+class OfficialNoticeItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    official_id: UUID
+    official_name: str | None = None
+    official_email: str | None = None
+    official_designation: str | None = None
+    issued_by_id: UUID | None = None
+    issued_by_name: str | None = None
+    complaint_id: UUID | None = None
+    external_grievance_id: str | None = None
+    jurisdiction_id: UUID | None = None
+    jurisdiction_name: str | None = None
+    notice_type: NoticeType
+    status: NoticeStatus
+    reason: str
+    repeated_complaint_count_snapshot: int
+    official_response: str | None = None
+    responded_at: datetime | None = None
+    resolved_at: datetime | None = None
+    created_at: datetime
+
+
+class OfficialScorecardResponse(BaseModel):
+    accountability: OfficialAccountabilitySummary
+    stalled_and_repeated_complaints: list[AdminComplaintItem]
+    all_open_complaints: list[AdminComplaintItem]
+    notices: list[OfficialNoticeItem]
+
+
+class IssueNoticeRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    notice_type: NoticeType = NoticeType.SHOW_CAUSE
+    complaint_id: UUID | None = None
+    jurisdiction_id: UUID | None = None
+    reason: str = Field(min_length=5, max_length=2000)
+
+
+class RespondNoticeRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    response: str = Field(min_length=5, max_length=2000)
+
+
+class OfficialAccountResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    full_name: str
+    email: EmailStr
+    role: UserRole
+    designation: str | None = None
+    authority_id: UUID | None = None
+    authority_name: str | None = None
+    jurisdiction_id: UUID | None = None
+    jurisdiction_name: str | None = None
+    is_active: bool
+    created_at: datetime
+
+
+class OfficialCreateRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    full_name: str = Field(min_length=2, max_length=150)
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    role: Literal[UserRole.OFFICIAL, UserRole.AUTHORITY_ADMIN] = UserRole.OFFICIAL
+    designation: str = Field(min_length=2, max_length=150)
+    authority_id: UUID | None = None
+    jurisdiction_id: UUID | None = None
+
+
+class OfficialUpdateRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    full_name: str | None = Field(default=None, min_length=2, max_length=150)
+    designation: str | None = Field(default=None, min_length=2, max_length=150)
+    role: Literal[UserRole.OFFICIAL, UserRole.AUTHORITY_ADMIN] | None = None
+    authority_id: UUID | None = None
+    jurisdiction_id: UUID | None = None
+    is_active: bool | None = None
