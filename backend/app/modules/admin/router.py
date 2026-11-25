@@ -1,13 +1,24 @@
 """API router for government official login, area priority queues, and accountability."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.security import create_access_token, verify_password
 from app.db.session import get_db
+from app.modules.admin import service
+from app.modules.admin.schemas import (
+    AdminComplaintDetailResponse,
+    AdminComplaintQueueResponse,
+    AreaPriorityOverviewResponse,
+)
+from app.modules.auth.dependencies import require_official
 from app.modules.auth.models import User, UserRole
 from app.modules.auth.schemas import TokenResponse, UserLogin
+from app.modules.complaints.models import ComplaintStatus
 
 router = APIRouter(
     prefix="/admin",
@@ -56,4 +67,94 @@ def login_official(
         access_token=access_token,
         token_type="bearer",
         role=user.role,
+    )
+
+
+@router.get(
+    "/areas/priority",
+    response_model=AreaPriorityOverviewResponse,
+    summary="Get respective areas ranked by complaint priority, breaches, and repeat inaction",
+)
+def get_areas_priority_overview(
+    group_by: Literal["ward", "zone"] = Query(default="ward"),
+    authority_id: UUID | None = Query(default=None),
+    category: str | None = Query(default=None),
+    top_issues_per_area: int = Query(default=3, ge=1, le=10),
+    current_official: User = Depends(require_official),
+    db: Session = Depends(get_db),
+) -> AreaPriorityOverviewResponse:
+    """Aggregate open grievances per ward or zone in priority order."""
+    return service.get_area_priority_overview(
+        db=db,
+        actor=current_official,
+        group_by=group_by,
+        authority_id=authority_id,
+        category=category,
+        top_issues_per_area=top_issues_per_area,
+    )
+
+
+@router.get(
+    "/complaints",
+    response_model=AdminComplaintQueueResponse,
+    summary="List scoped grievances sorted in deterministic priority order",
+)
+def list_priority_complaints(
+    zone_id: UUID | None = Query(default=None),
+    ward_id: UUID | None = Query(default=None),
+    area_key: str | None = Query(default=None),
+    authority_id: UUID | None = Query(default=None),
+    assigned_official_id: UUID | None = Query(default=None),
+    category: str | None = Query(default=None),
+    status_filter: ComplaintStatus | None = Query(default=None, alias="status"),
+    active_only: bool = Query(default=True),
+    priority_band: str | None = Query(default=None),
+    only_overdue: bool = Query(default=False),
+    only_escalated: bool = Query(default=False),
+    only_unacknowledged: bool = Query(default=False),
+    only_repeated: bool = Query(default=False),
+    search: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    current_official: User = Depends(require_official),
+    db: Session = Depends(get_db),
+) -> AdminComplaintQueueResponse:
+    """Return paginated priority-ranked complaints within the official's scope."""
+    return service.list_admin_complaints(
+        db=db,
+        actor=current_official,
+        zone_id=zone_id,
+        ward_id=ward_id,
+        area_key=area_key,
+        authority_id=authority_id,
+        assigned_official_id=assigned_official_id,
+        category=category,
+        status_filter=status_filter,
+        active_only=active_only,
+        priority_band=priority_band,
+        only_overdue=only_overdue,
+        only_escalated=only_escalated,
+        only_unacknowledged=only_unacknowledged,
+        only_repeated=only_repeated,
+        search=search,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/complaints/{complaint_id}",
+    response_model=AdminComplaintDetailResponse,
+    summary="Inspect full grievance petition, priority factors, evidence, and audit timeline",
+)
+def get_admin_complaint_detail(
+    complaint_id: UUID,
+    current_official: User = Depends(require_official),
+    db: Session = Depends(get_db),
+) -> AdminComplaintDetailResponse:
+    """Return detailed official view of a submitted complaint."""
+    return service.get_admin_complaint_detail(
+        db=db,
+        actor=current_official,
+        complaint_id=complaint_id,
     )
