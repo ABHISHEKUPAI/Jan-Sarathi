@@ -132,3 +132,26 @@ class AreaPriorityOverviewResponse(BaseModel):
     group_by: Literal["ward", "zone"]
     overview: AdminOverviewMetrics
     areas: list[AreaPrioritySummary]
+
+
+class AdminStatusUpdateRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    status: ComplaintStatus
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class AdminReassignRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    assigned_official_id: UUID | None = None
+    authority_id: UUID | None = None
+    assigned_officer_tier: str | None = Field(default=None, max_length=150)
+    reason: str = Field(min_length=5, max_length=500)
+
+
+class AdminPriorityOverrideRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    priority_override: int | None = Field(default=None, ge=0, le=200)
+    reason: str = Field(min_length=5, max_length=500)

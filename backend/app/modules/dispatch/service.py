@@ -122,7 +122,12 @@ def track_complaint(
 
     if complaint.submitted_at:
         days_elapsed = max(0, (now - complaint.submitted_at).days)
-        if complaint.expected_completion_date:
+        is_terminal = complaint.status in (
+            ComplaintStatus.RESOLVED,
+            ComplaintStatus.CLOSED,
+            ComplaintStatus.REJECTED,
+        )
+        if complaint.expected_completion_date and not is_terminal:
             is_overdue = now > complaint.expected_completion_date
             if is_overdue:
                 days_overdue = max(0, (now - complaint.expected_completion_date).days)
@@ -130,7 +135,7 @@ def track_complaint(
             else:
                 days_remaining = max(0, (complaint.expected_completion_date - now).days)
 
-    # Build timeline events
+    # Build timeline events (merge pre-submission milestones + persisted ComplaintEvents)
     timeline: list[TimelineEvent] = [
         TimelineEvent(
             event_type="draft_created",
@@ -150,7 +155,11 @@ def track_complaint(
             )
         )
 
-    if complaint.submitted_at and complaint.external_grievance_id:
+    persisted_events = list(complaint.events) if hasattr(complaint, "events") else []
+    has_submitted_event = any(e.event_type == "submitted" for e in persisted_events)
+    has_escalated_event = any(e.event_type == "escalated" for e in persisted_events)
+
+    if complaint.submitted_at and complaint.external_grievance_id and not has_submitted_event:
         timeline.append(
             TimelineEvent(
                 event_type="submitted",
@@ -161,7 +170,18 @@ def track_complaint(
             )
         )
 
-    if complaint.escalated_at:
+    for ev in persisted_events:
+        timeline.append(
+            TimelineEvent(
+                event_type=ev.event_type,
+                title=ev.title,
+                description=ev.description,
+                timestamp=ev.created_at,
+                officer_tier=ev.officer_tier,
+            )
+        )
+
+    if complaint.escalated_at and not has_escalated_event:
         timeline.append(
             TimelineEvent(
                 event_type="escalated",

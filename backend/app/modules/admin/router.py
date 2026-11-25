@@ -13,9 +13,12 @@ from app.modules.admin import service
 from app.modules.admin.schemas import (
     AdminComplaintDetailResponse,
     AdminComplaintQueueResponse,
+    AdminPriorityOverrideRequest,
+    AdminReassignRequest,
+    AdminStatusUpdateRequest,
     AreaPriorityOverviewResponse,
 )
-from app.modules.auth.dependencies import require_official
+from app.modules.auth.dependencies import require_authority_admin, require_official
 from app.modules.auth.models import User, UserRole
 from app.modules.auth.schemas import TokenResponse, UserLogin
 from app.modules.complaints.models import ComplaintStatus
@@ -157,4 +160,64 @@ def get_admin_complaint_detail(
         db=db,
         actor=current_official,
         complaint_id=complaint_id,
+    )
+
+
+@router.patch(
+    "/complaints/{complaint_id}/status",
+    response_model=AdminComplaintDetailResponse,
+    summary="Update grievance operational status (acknowledge, in_progress, resolved, rejected)",
+)
+def update_complaint_status(
+    complaint_id: UUID,
+    payload: AdminStatusUpdateRequest,
+    current_official: User = Depends(require_official),
+    db: Session = Depends(get_db),
+) -> AdminComplaintDetailResponse:
+    """Record official progress or resolution on a scoped grievance."""
+    return service.update_complaint_status(
+        db=db,
+        actor=current_official,
+        complaint_id=complaint_id,
+        payload=payload,
+    )
+
+
+@router.post(
+    "/complaints/{complaint_id}/reassign",
+    response_model=AdminComplaintDetailResponse,
+    summary="Reassign grievance to another official, department wing, or officer tier",
+)
+def reassign_complaint(
+    complaint_id: UUID,
+    payload: AdminReassignRequest,
+    current_admin: User = Depends(require_authority_admin),
+    db: Session = Depends(get_db),
+) -> AdminComplaintDetailResponse:
+    """Reassign stalled or misrouted complaints under main authority oversight."""
+    return service.reassign_complaint(
+        db=db,
+        actor=current_admin,
+        complaint_id=complaint_id,
+        payload=payload,
+    )
+
+
+@router.patch(
+    "/complaints/{complaint_id}/priority",
+    response_model=AdminComplaintDetailResponse,
+    summary="Override or reset priority score for an urgent grievance",
+)
+def override_complaint_priority(
+    complaint_id: UUID,
+    payload: AdminPriorityOverrideRequest,
+    current_admin: User = Depends(require_authority_admin),
+    db: Session = Depends(get_db),
+) -> AdminComplaintDetailResponse:
+    """Allow the main authority to manually prioritize or clear priority overrides."""
+    return service.override_complaint_priority(
+        db=db,
+        actor=current_admin,
+        complaint_id=complaint_id,
+        payload=payload,
     )
