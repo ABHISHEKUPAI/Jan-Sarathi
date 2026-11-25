@@ -1,7 +1,6 @@
 """Streaming execution service for LangGraph turns over WebSockets."""
 
 import asyncio
-from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
@@ -10,9 +9,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.graphs.grievance_graph import grievance_graph
+from app.agents.service import sync_complaint_from_agent_state
 from app.modules.auth.models import User
 from app.modules.cases.models import Case, Message
-from app.modules.complaints.models import Complaint, ComplaintStatus
+from app.modules.complaints.models import Complaint
 from app.modules.streaming.manager import ws_manager
 from app.modules.streaming.schemas import StreamEventType
 
@@ -120,49 +120,14 @@ async def execute_agentic_case_turn_stream(
     db.add(assistant_msg)
 
     # 6. Synchronize database Complaint model
-    complaint = existing_complaint
-    if not complaint and (accumulated_state.get("category") or accumulated_state.get("intent") == "grievance_filing"):
-        complaint = Complaint(
-            case_id=case.id,
-            user_id=user.id,
-            description_original=user_input,
-            status=ComplaintStatus.DRAFT,
-        )
-        db.add(complaint)
-
-    if accumulated_state.get("category") and complaint:
-        complaint.category = accumulated_state["category"]
-
-    if complaint:
-        entities = accumulated_state.get("extracted_entities", {})
-        if entities.get("address"):
-            complaint.location_address = entities["address"]
-        if entities.get("ward"):
-            complaint.location_ward = entities["ward"]
-
-        if accumulated_state.get("draft_description"):
-            complaint.description_draft = accumulated_state["draft_description"]
-            if complaint.status == ComplaintStatus.DRAFT:
-                complaint.status = ComplaintStatus.AWAITING_APPROVAL
-
-        if accumulated_state.get("payload_checksum_sha256"):
-            complaint.payload_checksum_sha256 = accumulated_state["payload_checksum_sha256"]
-
-        if accumulated_state.get("citizen_approved") and not complaint.approved_at:
-            complaint.approved_at = datetime.now(timezone.utc)
-            if complaint.status == ComplaintStatus.AWAITING_APPROVAL:
-                complaint.status = ComplaintStatus.APPROVED
-
-        if accumulated_state.get("expected_days"):
-            complaint.expected_resolution_days = accumulated_state["expected_days"]
-
-        if accumulated_state.get("assigned_officer_tier"):
-            complaint.assigned_officer_tier = accumulated_state["assigned_officer_tier"]
-
-        if accumulated_state.get("external_grievance_id"):
-            complaint.external_grievance_id = accumulated_state["external_grievance_id"]
-            complaint.status = ComplaintStatus.SUBMITTED
-            complaint.submitted_at = datetime.now(timezone.utc)
+    sync_complaint_from_agent_state(
+        db=db,
+        case=case,
+        user=user,
+        user_input=user_input,
+        state_dict=accumulated_state,
+        existing_complaint=existing_complaint,
+    )
 
     db.commit()
 

@@ -1,7 +1,9 @@
 """High-level service orchestrator for Jan Sarathi LangGraph agent runs."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID
+
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -9,7 +11,126 @@ from sqlalchemy.orm import Session
 from app.agents.graphs.grievance_graph import grievance_graph
 from app.modules.auth.models import User
 from app.modules.cases.models import Case, Message
-from app.modules.complaints.models import Complaint, ComplaintStatus
+from app.modules.complaints.models import Complaint, ComplaintEvent, ComplaintStatus
+from app.modules.jurisdiction.service import attach_routing_and_official
+
+
+def sync_complaint_from_agent_state(
+    db: Session,
+    case: Case,
+    user: User,
+    user_input: str,
+    state_dict: dict[str, Any],
+    existing_complaint: Complaint | None = None,
+) -> Complaint | None:
+    """Persist LangGraph grievance state onto Complaint and emit audit events."""
+    old_category = existing_complaint.category if existing_complaint else None
+    complaint = existing_complaint
+    if not complaint and (
+        state_dict.get("category") or state_dict.get("intent") == "grievance_filing"
+    ):
+        complaint = Complaint(
+            case_id=case.id,
+            user_id=user.id,
+            description_original=user_input,
+            status=ComplaintStatus.DRAFT,
+        )
+        db.add(complaint)
+
+    if not complaint:
+        return None
+
+    cat_changed = bool(
+        state_dict.get("category") and old_category and state_dict["category"] != old_category
+    )
+    if state_dict.get("category"):
+        complaint.category = state_dict["category"]
+
+    entities = state_dict.get("extracted_entities", {})
+    if entities.get("address"):
+        complaint.location_address = entities["address"]
+    elif cat_changed:
+        complaint.location_address = None
+
+    if entities.get("ward"):
+        complaint.location_ward = entities["ward"]
+    elif cat_changed:
+        complaint.location_ward = None
+
+    if state_dict.get("has_evidence"):
+        complaint.has_evidence = True
+        complaint.evidence_verified = bool(state_dict.get("defect_verified", False))
+        if state_dict.get("defect_confidence") is not None:
+            complaint.evidence_confidence = float(state_dict["defect_confidence"])
+
+    if entities.get("gps_lat") is not None and entities.get("gps_lon") is not None:
+        complaint.gps_latitude = float(entities["gps_lat"])
+        complaint.gps_longitude = float(entities["gps_lon"])
+
+    if state_dict.get("draft_description"):
+        complaint.description_draft = state_dict["draft_description"]
+        if complaint.status == ComplaintStatus.DRAFT:
+            complaint.status = ComplaintStatus.AWAITING_APPROVAL
+    elif cat_changed:
+        complaint.description_draft = None
+        complaint.payload_checksum_sha256 = None
+        complaint.status = ComplaintStatus.DRAFT
+        complaint.authority_id = None
+        complaint.channel_id = None
+        complaint.jurisdiction_id = None
+        complaint.assigned_official_id = None
+
+    if state_dict.get("payload_checksum_sha256"):
+        complaint.payload_checksum_sha256 = state_dict["payload_checksum_sha256"]
+
+    if state_dict.get("citizen_approved") and not complaint.approved_at:
+        complaint.approved_at = datetime.now(UTC)
+        if complaint.status in (ComplaintStatus.DRAFT, ComplaintStatus.AWAITING_APPROVAL):
+            complaint.status = ComplaintStatus.APPROVED
+
+    if state_dict.get("expected_days"):
+        complaint.expected_resolution_days = state_dict["expected_days"]
+
+    if state_dict.get("assigned_officer_tier"):
+        complaint.assigned_officer_tier = state_dict["assigned_officer_tier"]
+
+    if cat_changed:
+        complaint.assigned_official_id = None
+
+    if complaint.category or complaint.location_ward or complaint.location_address:
+        attach_routing_and_official(db, complaint)
+
+    if state_dict.get("external_grievance_id") and complaint.status != ComplaintStatus.SUBMITTED:
+        now = datetime.now(UTC)
+        prev_status = complaint.status.value
+        expected_days = complaint.expected_resolution_days or state_dict.get("expected_days") or 7
+        complaint.expected_resolution_days = expected_days
+        complaint.external_grievance_id = state_dict["external_grievance_id"]
+        complaint.status = ComplaintStatus.SUBMITTED
+        complaint.submitted_at = now
+        complaint.expected_completion_date = now.replace(microsecond=0) + timedelta(
+            days=expected_days
+        )
+        if complaint.assigned_official_id and not complaint.assigned_at:
+            complaint.assigned_at = now
+
+        db.flush()
+        db.add(
+            ComplaintEvent(
+                complaint_id=complaint.id,
+                actor_user_id=user.id,
+                actor_role=user.role.value,
+                event_type="submitted",
+                title="Officially Submitted",
+                description=f"Transmitted to portal under ID {complaint.external_grievance_id}.",
+                from_status=prev_status,
+                to_status=ComplaintStatus.SUBMITTED.value,
+                officer_tier=complaint.assigned_officer_tier,
+                created_at=now,
+            )
+        )
+
+    return complaint
 
 
 def execute_agentic_case_turn(
@@ -64,8 +185,6 @@ def execute_agentic_case_turn(
         "messages": [{"role": "user", "content": user_input}],
     }
 
-    old_category = existing_complaint.category if existing_complaint else None
-
     # 4. Invoke LangGraph StateGraph
     final_state = grievance_graph.invoke(initial_state, config=config)
 
@@ -74,65 +193,15 @@ def execute_agentic_case_turn(
     assistant_msg = Message(case_id=case.id, content=reply_text)
     db.add(assistant_msg)
 
-    # 6. Synchronize database Complaint model only if intent is grievance_filing or category exists
-    complaint = existing_complaint
-    if not complaint and (final_state.get("category") or final_state.get("intent") == "grievance_filing"):
-        complaint = Complaint(
-            case_id=case.id,
-            user_id=user.id,
-            description_original=user_input,
-            status=ComplaintStatus.DRAFT,
-        )
-        db.add(complaint)
-
-    cat_changed = bool(
-        final_state.get("category") and old_category and final_state["category"] != old_category
+    # 6. Synchronize database Complaint model
+    sync_complaint_from_agent_state(
+        db=db,
+        case=case,
+        user=user,
+        user_input=user_input,
+        state_dict=final_state,
+        existing_complaint=existing_complaint,
     )
-
-    if final_state.get("category"):
-        complaint.category = final_state["category"]
-
-    if complaint:
-        entities = final_state.get("extracted_entities", {})
-        if entities.get("address"):
-            complaint.location_address = entities["address"]
-        elif cat_changed:
-            complaint.location_address = None
-
-        if entities.get("ward"):
-            complaint.location_ward = entities["ward"]
-        elif cat_changed:
-            complaint.location_ward = None
-
-        if final_state.get("draft_description"):
-            complaint.description_draft = final_state["draft_description"]
-            if complaint.status == ComplaintStatus.DRAFT:
-                complaint.status = ComplaintStatus.AWAITING_APPROVAL
-        elif cat_changed:
-            complaint.description_draft = None
-            complaint.payload_checksum_sha256 = None
-            complaint.status = ComplaintStatus.DRAFT
-            complaint.authority_id = None
-            complaint.channel_id = None
-
-        if final_state.get("payload_checksum_sha256"):
-            complaint.payload_checksum_sha256 = final_state["payload_checksum_sha256"]
-
-        if final_state.get("citizen_approved") and not complaint.approved_at:
-            complaint.approved_at = datetime.now(timezone.utc)
-            if complaint.status in (ComplaintStatus.DRAFT, ComplaintStatus.AWAITING_APPROVAL):
-                complaint.status = ComplaintStatus.APPROVED
-
-        if final_state.get("expected_days"):
-            complaint.expected_resolution_days = final_state["expected_days"]
-
-        if final_state.get("assigned_officer_tier"):
-            complaint.assigned_officer_tier = final_state["assigned_officer_tier"]
-
-        if final_state.get("external_grievance_id"):
-            complaint.external_grievance_id = final_state["external_grievance_id"]
-            complaint.status = ComplaintStatus.SUBMITTED
-            complaint.submitted_at = datetime.now(timezone.utc)
 
     db.commit()
 

@@ -7,7 +7,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.modules.auth.models import User
-from app.modules.complaints.models import Complaint, ComplaintStatus
+from app.modules.complaints.models import Complaint, ComplaintEvent, ComplaintStatus
 from app.modules.dispatch.adapters import (
     get_adapter_for_complaint,
     get_officer_tier,
@@ -20,6 +20,7 @@ from app.modules.dispatch.schemas import (
     TimelineEvent,
 )
 from app.modules.jurisdiction.seed_data import PILOT_CATEGORIES
+from app.modules.jurisdiction.service import attach_routing_and_official
 
 
 def submit_complaint(
@@ -60,10 +61,13 @@ def submit_complaint(
     cat_info = PILOT_CATEGORIES.get(complaint.category or "")
     expected_days = cat_info.expected_days if cat_info else 7
 
+    attach_routing_and_official(db, complaint)
+
     adapter = get_adapter_for_complaint(complaint)
     receipt = adapter.dispatch(complaint, expected_days)
 
     # Update database record
+    prev_status = complaint.status.value
     complaint.status = ComplaintStatus.SUBMITTED
     complaint.external_grievance_id = receipt.external_grievance_id
     complaint.submitted_at = receipt.submitted_at
@@ -72,6 +76,23 @@ def submit_complaint(
     complaint.assigned_officer_tier = receipt.assigned_officer_tier
     complaint.escalation_level = 0
     complaint.reminder_count = 0
+    if complaint.assigned_official_id and not complaint.assigned_at:
+        complaint.assigned_at = receipt.submitted_at
+
+    db.add(
+        ComplaintEvent(
+            complaint_id=complaint.id,
+            actor_user_id=user.id,
+            actor_role=user.role.value,
+            event_type="submitted",
+            title="Officially Submitted",
+            description=f"Transmitted to portal under ID {receipt.external_grievance_id}.",
+            from_status=prev_status,
+            to_status=ComplaintStatus.SUBMITTED.value,
+            officer_tier=receipt.assigned_officer_tier,
+            created_at=receipt.submitted_at,
+        )
+    )
 
     db.commit()
     db.refresh(complaint)
@@ -194,10 +215,14 @@ def remind_and_escalate_complaint(
             detail="Complaint not found",
         )
 
-    if complaint.status != ComplaintStatus.SUBMITTED:
+    if complaint.status not in (
+        ComplaintStatus.SUBMITTED,
+        ComplaintStatus.ACKNOWLEDGED,
+        ComplaintStatus.IN_PROGRESS,
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Only officially submitted grievances can receive a reminder or escalation.",
+            detail="Only officially submitted unresolved grievances can receive a reminder or escalation.",
         )
 
     previous_tier = (
@@ -213,10 +238,25 @@ def remind_and_escalate_complaint(
     now = datetime.now(UTC)
     complaint.escalated_at = now
 
+    reason_text = f" Reason: '{payload.reason}'." if payload.reason else ""
+
+    db.add(
+        ComplaintEvent(
+            complaint_id=complaint.id,
+            actor_user_id=user.id,
+            actor_role=user.role.value,
+            event_type="escalated",
+            title=f"Reminder #{complaint.reminder_count} Filed",
+            description=f"Escalated under 181 to {new_tier}.{reason_text}",
+            from_status=complaint.status.value,
+            to_status=complaint.status.value,
+            officer_tier=new_tier,
+            created_at=now,
+        )
+    )
+
     db.commit()
     db.refresh(complaint)
-
-    reason_text = f" Reason: '{payload.reason}'." if payload.reason else ""
 
     return ReminderResponse(
         complaint_id=complaint.id,
