@@ -16,9 +16,14 @@ import type { User } from "../types/api";
 interface AuthViewProps {
   language: "en" | "hi";
   onSuccess: (user: User) => void;
+  onOpenOfficialPortal?: () => void;
 }
 
-export const AuthView: React.FC<AuthViewProps> = ({ language, onSuccess }) => {
+export const AuthView: React.FC<AuthViewProps> = ({
+  language,
+  onSuccess,
+  onOpenOfficialPortal,
+}) => {
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -284,14 +289,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onSuccess }) => {
               </button>
             </form>
 
-            <div className="text-center pt-2 border-t border-slate-100">
+            <div className="text-center pt-2 border-t border-slate-100 space-y-2">
               <button
                 type="button"
                 onClick={() => {
                   setIsRegister(!isRegister);
                   setError(null);
                 }}
-                className="text-xs text-slate-600 hover:text-slate-900 font-medium underline underline-offset-2 cursor-pointer"
+                className="text-xs text-slate-600 hover:text-slate-900 font-medium underline underline-offset-2 cursor-pointer block mx-auto"
               >
                 {isRegister
                   ? language === "hi"
@@ -301,6 +306,18 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onSuccess }) => {
                   ? "खाता नहीं है? नागरिक के रूप में पंजीकरण करें"
                   : "Don't have an account? Register as a citizen"}
               </button>
+
+              {onOpenOfficialPortal && (
+                <button
+                  type="button"
+                  onClick={onOpenOfficialPortal}
+                  className="text-[11px] text-amber-800 hover:text-amber-950 font-semibold cursor-pointer block mx-auto"
+                >
+                  {language === "hi"
+                    ? "सरकारी अधिकारी? प्राधिकरण पोर्टल में लॉगिन करें →"
+                    : "Government Official? Sign in to Authority Console →"}
+                </button>
+              )}
             </div>
           </div>
         </div>

@@ -5,6 +5,8 @@ import { CaseWorkspace } from "./components/CaseWorkspace";
 import { TrackingView } from "./components/TrackingView";
 import { AuthModal } from "./components/AuthModal";
 import { AuthView } from "./components/AuthView";
+import { AdminAuthView } from "./components/admin/AdminAuthView";
+import { AdminDashboard } from "./components/admin/AdminDashboard";
 import { api } from "./api";
 import type { Case, User, GrievanceTrackingResponse } from "./types/api";
 import { ShieldCheck, Loader2 } from "lucide-react";
@@ -17,9 +19,39 @@ export function App() {
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() =>
+    window.location.pathname.startsWith("/admin")
+  );
 
   // Tracking View State
   const [trackingData, setTrackingData] = useState<GrievanceTrackingResponse | null>(null);
+
+  const navigatePortal = (mode: "citizen" | "admin") => {
+    const targetPath = mode === "admin" ? "/admin" : "/";
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, "", targetPath);
+    }
+    setIsAdminRoute(mode === "admin");
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setIsAdminRoute(window.location.pathname.startsWith("/admin"));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const handleAuthenticatedUser = (userData: User) => {
+    setUser(userData);
+    const isOff = userData.role === "official" || userData.role === "authority_admin";
+    if (isOff) {
+      navigatePortal("admin");
+    } else {
+      navigatePortal("citizen");
+      loadCases();
+    }
+  };
 
   // Check login on initial load
   useEffect(() => {
@@ -29,7 +61,14 @@ export function App() {
         .getMe()
         .then((userData) => {
           setUser(userData);
-          loadCases();
+          if (userData.role === "official" || userData.role === "authority_admin") {
+            if (!window.location.pathname.startsWith("/admin")) {
+              window.history.replaceState({}, "", "/admin");
+              setIsAdminRoute(true);
+            }
+          } else {
+            loadCases();
+          }
         })
         .catch(() => {
           api.auth.logout();
@@ -89,6 +128,8 @@ export function App() {
   };
 
   const currentCase = cases.find((c) => c.id === selectedCaseId) || null;
+  const isOfficialUser =
+    user?.role === "official" || user?.role === "authority_admin";
 
   if (isCheckingAuth) {
     return (
@@ -115,16 +156,27 @@ export function App() {
         onLogout={handleLogout}
         onOpenAuth={() => setIsAuthOpen(true)}
         onToggleSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
+        isAdminMode={isAdminRoute || isOfficialUser}
+        onSwitchPortal={() =>
+          navigatePortal(isAdminRoute ? "citizen" : "admin")
+        }
       />
 
       {!user ? (
-        <AuthView
-          language={language}
-          onSuccess={(newUser) => {
-            setUser(newUser);
-            loadCases();
-          }}
-        />
+        isAdminRoute ? (
+          <AdminAuthView
+            onSuccess={handleAuthenticatedUser}
+            onSwitchToCitizen={() => navigatePortal("citizen")}
+          />
+        ) : (
+          <AuthView
+            language={language}
+            onSuccess={handleAuthenticatedUser}
+            onOpenOfficialPortal={() => navigatePortal("admin")}
+          />
+        )
+      ) : isOfficialUser ? (
+        <AdminDashboard user={user} />
       ) : (
         <main className="flex-1 flex overflow-hidden relative">
           {/* Desktop Persistent Sidebar */}
@@ -186,10 +238,7 @@ export function App() {
       <AuthModal
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
-        onSuccess={(newUser) => {
-          setUser(newUser);
-          loadCases();
-        }}
+        onSuccess={handleAuthenticatedUser}
       />
     </div>
   );
