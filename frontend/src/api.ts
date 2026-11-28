@@ -1,14 +1,30 @@
 import type {
+  AccountabilityWatchlistResponse,
+  AdminComplaintDetailResponse,
+  AdminComplaintQueueResponse,
+  AreaPriorityOverviewResponse,
   AuthResponse,
+  AuthorityInfo,
+  AutoEscalationSweepResponse,
   Case,
   CaseApprovalResponse,
   ChatTurnResponse,
+  CitizenNotificationItem,
+  CitizenNotificationListResponse,
+  ComplaintStatus,
   DispatchReceipt,
   GrievanceTrackingResponse,
   ImageQualityAssessment,
+  JurisdictionTreeItem,
   Message,
+  NoticeStatus,
+  NoticeType,
+  OfficialAccountResponse,
+  OfficialNoticeItem,
+  OfficialScorecardResponse,
   ReminderResponse,
   User,
+  UserRole,
   VoiceTranscriptionResponse,
   VoiceTurnResponse,
 } from "./types/api";
@@ -125,6 +141,23 @@ export const api = {
     },
   },
 
+  notifications: {
+    list: async (unreadOnly = false): Promise<CitizenNotificationListResponse> => {
+      const qs = unreadOnly ? "?unread_only=true" : "";
+      return request<CitizenNotificationListResponse>(`/notifications${qs}`);
+    },
+    markRead: async (notificationId: string): Promise<CitizenNotificationItem> => {
+      return request<CitizenNotificationItem>(`/notifications/${notificationId}/read`, {
+        method: "POST",
+      });
+    },
+    markAllRead: async (): Promise<{ marked_read: number }> => {
+      return request<{ marked_read: number }>("/notifications/read-all", {
+        method: "POST",
+      });
+    },
+  },
+
   voice: {
     transcribe: async (audioBlob: Blob, language?: string): Promise<VoiceTranscriptionResponse> => {
       const formData = new FormData();
@@ -161,6 +194,214 @@ export const api = {
         method: "POST",
         body: formData,
       });
+    },
+  },
+
+  jurisdiction: {
+    listAuthorities: async (): Promise<AuthorityInfo[]> => {
+      return request<AuthorityInfo[]>("/jurisdiction/authorities");
+    },
+    listTree: async (level?: string): Promise<JurisdictionTreeItem[]> => {
+      const url = level ? `/jurisdiction/tree?level=${encodeURIComponent(level)}` : "/jurisdiction/tree";
+      return request<JurisdictionTreeItem[]>(url);
+    },
+  },
+
+  admin: {
+    login: async (email: string, password: string): Promise<AuthResponse> => {
+      const data = await request<AuthResponse>("/admin/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+      localStorage.setItem("jansaarthi_token", data.access_token);
+      return data;
+    },
+    getAreasPriority: async (params?: {
+      group_by?: "ward" | "zone";
+      authority_id?: string;
+      category?: string;
+      top_issues_per_area?: number;
+    }): Promise<AreaPriorityOverviewResponse> => {
+      const qs = new URLSearchParams();
+      if (params?.group_by) qs.set("group_by", params.group_by);
+      if (params?.authority_id) qs.set("authority_id", params.authority_id);
+      if (params?.category) qs.set("category", params.category);
+      if (params?.top_issues_per_area) qs.set("top_issues_per_area", String(params.top_issues_per_area));
+      const query = qs.toString();
+      return request<AreaPriorityOverviewResponse>(
+        query ? `/admin/areas/priority?${query}` : "/admin/areas/priority"
+      );
+    },
+    listComplaints: async (params?: {
+      zone_id?: string;
+      ward_id?: string;
+      area_key?: string;
+      authority_id?: string;
+      assigned_official_id?: string;
+      category?: string;
+      status?: ComplaintStatus;
+      active_only?: boolean;
+      priority_band?: string;
+      only_overdue?: boolean;
+      only_escalated?: boolean;
+      only_unacknowledged?: boolean;
+      only_repeated?: boolean;
+      search?: string;
+      limit?: number;
+      offset?: number;
+    }): Promise<AdminComplaintQueueResponse> => {
+      const qs = new URLSearchParams();
+      if (params) {
+        Object.entries(params).forEach(([k, v]) => {
+          if (v !== undefined && v !== null && v !== "") {
+            qs.set(k, String(v));
+          }
+        });
+      }
+      const query = qs.toString();
+      return request<AdminComplaintQueueResponse>(
+        query ? `/admin/complaints?${query}` : "/admin/complaints"
+      );
+    },
+    getComplaintDetail: async (complaintId: string): Promise<AdminComplaintDetailResponse> => {
+      return request<AdminComplaintDetailResponse>(`/admin/complaints/${complaintId}`);
+    },
+    updateComplaintStatus: async (
+      complaintId: string,
+      status: ComplaintStatus,
+      notes?: string
+    ): Promise<AdminComplaintDetailResponse> => {
+      return request<AdminComplaintDetailResponse>(`/admin/complaints/${complaintId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, notes }),
+      });
+    },
+    reassignComplaint: async (
+      complaintId: string,
+      payload: {
+        assigned_official_id?: string;
+        authority_id?: string;
+        assigned_officer_tier?: string;
+        reason: string;
+      }
+    ): Promise<AdminComplaintDetailResponse> => {
+      return request<AdminComplaintDetailResponse>(`/admin/complaints/${complaintId}/reassign`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    },
+    overridePriority: async (
+      complaintId: string,
+      priorityOverride: number | null,
+      reason: string
+    ): Promise<AdminComplaintDetailResponse> => {
+      return request<AdminComplaintDetailResponse>(`/admin/complaints/${complaintId}/priority`, {
+        method: "PATCH",
+        body: JSON.stringify({ priority_override: priorityOverride, reason }),
+      });
+    },
+    getAccountabilityWatchlist: async (params?: {
+      risk_status?: string;
+      authority_id?: string;
+      jurisdiction_id?: string;
+      only_flagged?: boolean;
+    }): Promise<AccountabilityWatchlistResponse> => {
+      const qs = new URLSearchParams();
+      if (params) {
+        Object.entries(params).forEach(([k, v]) => {
+          if (v !== undefined && v !== null && v !== "") {
+            qs.set(k, String(v));
+          }
+        });
+      }
+      const query = qs.toString();
+      return request<AccountabilityWatchlistResponse>(
+        query ? `/admin/officials/accountability?${query}` : "/admin/officials/accountability"
+      );
+    },
+    getOfficialScorecard: async (officialId: string): Promise<OfficialScorecardResponse> => {
+      return request<OfficialScorecardResponse>(`/admin/officials/${officialId}/scorecard`);
+    },
+    issueNotice: async (
+      officialId: string,
+      payload: {
+        notice_type: NoticeType;
+        complaint_id?: string;
+        jurisdiction_id?: string;
+        reason: string;
+      }
+    ): Promise<OfficialNoticeItem> => {
+      return request<OfficialNoticeItem>(`/admin/officials/${officialId}/notices`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    },
+    listNotices: async (params?: {
+      official_id?: string;
+      status?: NoticeStatus;
+    }): Promise<OfficialNoticeItem[]> => {
+      const qs = new URLSearchParams();
+      if (params?.official_id) qs.set("official_id", params.official_id);
+      if (params?.status) qs.set("status", params.status);
+      const query = qs.toString();
+      return request<OfficialNoticeItem[]>(query ? `/admin/notices?${query}` : "/admin/notices");
+    },
+    respondNotice: async (noticeId: string, response: string): Promise<OfficialNoticeItem> => {
+      return request<OfficialNoticeItem>(`/admin/notices/${noticeId}/respond`, {
+        method: "POST",
+        body: JSON.stringify({ response }),
+      });
+    },
+    resolveNotice: async (noticeId: string): Promise<OfficialNoticeItem> => {
+      return request<OfficialNoticeItem>(`/admin/notices/${noticeId}/resolve`, {
+        method: "PATCH",
+      });
+    },
+    listOfficials: async (): Promise<OfficialAccountResponse[]> => {
+      return request<OfficialAccountResponse[]>("/admin/officials");
+    },
+    createOfficial: async (payload: {
+      full_name: string;
+      email: string;
+      password: string;
+      role: Extract<UserRole, "official" | "authority_admin">;
+      designation: string;
+      authority_id?: string | null;
+      jurisdiction_id?: string | null;
+    }): Promise<OfficialAccountResponse> => {
+      return request<OfficialAccountResponse>("/admin/officials", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+    },
+    updateOfficial: async (
+      userId: string,
+      payload: {
+        full_name?: string;
+        designation?: string;
+        role?: Extract<UserRole, "official" | "authority_admin">;
+        authority_id?: string | null;
+        jurisdiction_id?: string | null;
+        is_active?: boolean;
+      }
+    ): Promise<OfficialAccountResponse> => {
+      return request<OfficialAccountResponse>(`/admin/officials/${userId}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+    },
+    runEscalationSweep: async (
+      dryRun = false,
+      complaintId?: string
+    ): Promise<AutoEscalationSweepResponse> => {
+      const qs = new URLSearchParams();
+      if (dryRun) qs.set("dry_run", "true");
+      if (complaintId) qs.set("complaint_id", complaintId);
+      const query = qs.toString();
+      return request<AutoEscalationSweepResponse>(
+        query ? `/admin/escalation/run?${query}` : "/admin/escalation/run",
+        { method: "POST" }
+      );
     },
   },
 };

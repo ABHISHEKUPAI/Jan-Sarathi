@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     algorithm: str = "HS256"
     access_token_expire_minutes: int = 30
 
+    # Automated SLA Breach & Escalation / Auto-Refiling Engine
+    enable_escalation_scheduler: bool = True
+    escalation_sweep_interval_seconds: int = 300
+    escalation_initial_delay_seconds: int = 5
+    escalation_unacknowledged_hours: float = 24.0
+    escalation_tier2_cooldown_hours: float = 24.0
+
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",

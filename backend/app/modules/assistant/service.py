@@ -7,10 +7,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agents.service import execute_agentic_case_turn
+from app.modules.assistant.category_schemas import build_structured_display_fields
 from app.modules.assistant.schemas import (
     ChatTurnRequest,
     ChatTurnResponse,
     ComplaintDraftSummary,
+    StructuredFieldItem,
 )
 from app.modules.auth.models import User
 from app.modules.cases.models import Case, Message
@@ -166,10 +168,10 @@ def process_citizen_turn(
         action_required = "none"
         draft_summary = None
     elif complaint and complaint.category:
-        missing = []
-        if not complaint.location_address:
+        missing = list(turn_result.get("missing_fields") or [])
+        if not complaint.location_address and "location_address" not in missing:
             missing.append("location_address")
-        if not complaint.location_ward:
+        if not complaint.location_ward and "location_ward" not in missing:
             missing.append("location_ward")
 
         is_complete = bool(turn_result.get("requires_approval") or (not missing and complaint.description_draft))
@@ -178,6 +180,13 @@ def process_citizen_turn(
             action_required = "review_and_approve"
         else:
             action_required = "provide_clarification"
+
+        raw_structured = turn_result.get("structured_fields") or build_structured_display_fields(
+            complaint.category,
+            complaint.structured_payload,
+            lang=payload.language,
+        )
+        structured_items = [StructuredFieldItem(**item) for item in raw_structured]
 
         draft_summary = ComplaintDraftSummary(
             id=complaint.id,
@@ -191,6 +200,7 @@ def process_citizen_turn(
             expected_resolution_days=turn_result.get("expected_days") or complaint.expected_resolution_days,
             is_complete=is_complete,
             missing_fields=missing,
+            structured_fields=structured_items,
             draft_description=turn_result.get("draft_description") or complaint.description_draft,
             payload_checksum_sha256=turn_result.get("approval_hash") or complaint.payload_checksum_sha256,
             assigned_officer_tier=turn_result.get("assigned_officer_tier") or complaint.assigned_officer_tier,

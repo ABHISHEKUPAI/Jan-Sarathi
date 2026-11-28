@@ -86,6 +86,16 @@ Piloting initially in **Jaipur, Rajasthan** (covering Jaipur Municipal Corporati
 | `POST` | `/api/v1/vision/verify-defect` | Defect verification and anti-selfie heuristic check | 15 req/min |
 | `POST` | `/api/v1/cases/{id}/approve` | Cryptographic consent validation & submission unblocking | 10 req/min |
 | `WS` | `/api/v1/ws/cases/{id}?token={jwt}` | Real-time WebSocket token and agent node stream | Authenticated |
+| `POST` | `/api/v1/admin/auth/login` | Government official & main authority authentication | 60 req/min |
+| `GET` | `/api/v1/admin/areas/priority` | Area-wise priority matrix ranked by urgency & inaction | Official / Authority |
+| `GET` | `/api/v1/admin/complaints` | Priority-ordered grievance queue scoped by area/wing | Official / Authority |
+| `PATCH` | `/api/v1/admin/complaints/{id}/status` | Official workflow transitions (`acknowledged`, `in_progress`, `resolved`, `rejected`) | Official / Authority |
+| `POST` | `/api/v1/admin/complaints/{id}/reassign` | Reassign stalled grievances across officials or wings | Main Authority |
+| `PATCH` | `/api/v1/admin/complaints/{id}/priority` | Manual priority override with audit reason | Main Authority |
+| `GET` | `/api/v1/admin/officials/accountability` | Official inaction watchlist ranked by ignored repeated complaints | Main Authority |
+| `GET` | `/api/v1/admin/officials/{id}/scorecard` | Official scorecard, stalled cases, and show-cause history | Main Authority |
+| `POST` | `/api/v1/admin/officials/{id}/notices` | Issue formal warning / show-cause notice to official | Main Authority |
+| `GET`/`POST` | `/api/v1/admin/officials` | List and provision scoped government official accounts | Main Authority |
 
 ---
 
@@ -109,9 +119,10 @@ Piloting initially in **Jaipur, Rajasthan** (covering Jaipur Municipal Corporati
    pip install -e .
    ```
 
-3. **Database Migrations**:
+3. **Database Migrations & Official Seeds**:
    ```bash
    alembic upgrade head
+   python -m app.modules.admin.seed_data
    ```
 
 4. **Run Development Server**:
@@ -127,7 +138,7 @@ source .venv/bin/activate
 pytest -v
 ```
 
-*All 175 unit, integration, multimodal end-to-end, and WebSocket tests passing.*
+*All 190 unit, integration, multimodal end-to-end, and WebSocket tests passing.*
 
 ---
 

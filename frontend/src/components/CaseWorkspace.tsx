@@ -14,6 +14,8 @@ import {
   AlertCircle,
   Menu,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { api } from "../api";
 import type {
@@ -70,11 +72,13 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   const [loading, setLoading] = useState(false);
   const [activeDraft, setActiveDraft] = useState<ComplaintDraftSummary | null>(null);
 
-  // Multimodal states: Camera & Voice
+  // Multimodal states: Camera & Voice (Input + TTS Voice Output)
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [voiceProcessing, setVoiceProcessing] = useState(false);
+  const [autoSpeak, setAutoSpeak] = useState(true);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -101,38 +105,60 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
     const loadCaseDetails = async () => {
       try {
         const rawMsgs = await api.cases.getMessages(currentCase.id);
+        let expectUser = true;
         setMessages(
-          rawMsgs.map((m, idx) => ({
-            ...m,
-            role: idx % 2 === 0 ? "user" : "assistant",
-          }))
+          rawMsgs.map((m) => {
+            if (m.content.startsWith("⚡ [Automated SLA Watchdog Update]")) {
+              return { ...m, role: "assistant" as const };
+            }
+            const role: "user" | "assistant" = expectUser ? "user" : "assistant";
+            expectUser = !expectUser;
+            return { ...m, role };
+          })
         );
 
-        // Fetch existing complaint draft if present
+        // Fetch existing complaint draft or submitted grievance if present
         const complaints = await api.complaints.list(currentCase.id);
-        const draftComplaint = complaints.find(
+        const activeOrSubmitted = complaints.find(
           (c) =>
-            (c.status === "draft" || c.status === "awaiting_approval") &&
-            c.description_draft
+            c.description_draft ||
+            [
+              "submitted",
+              "acknowledged",
+              "in_progress",
+              "resolved",
+              "closed",
+            ].includes(c.status)
         );
-        if (draftComplaint) {
+        if (activeOrSubmitted) {
+          const payloadObj = activeOrSubmitted.structured_payload || {};
+          const restoredFields = Object.entries(payloadObj)
+            .filter(([, val]) => val !== null && val !== undefined && String(val).trim() !== "")
+            .map(([k, val]) => ({
+              key: k,
+              label: k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+              value: String(val),
+            }));
           setActiveDraft({
-            id: draftComplaint.id,
-            case_id: draftComplaint.case_id,
-            category: draftComplaint.category,
-            status: draftComplaint.status,
-            location_address: draftComplaint.location_address,
-            location_ward: draftComplaint.location_ward,
-            authority_name: draftComplaint.assigned_officer_tier?.includes("JMC")
+            id: activeOrSubmitted.id,
+            case_id: activeOrSubmitted.case_id,
+            category: activeOrSubmitted.category,
+            status: activeOrSubmitted.status,
+            location_address: activeOrSubmitted.location_address,
+            location_ward: activeOrSubmitted.location_ward,
+            authority_name: activeOrSubmitted.assigned_officer_tier?.includes("PHED")
+              ? "Public Health Engineering Dept (PHED / Jaipur Jal Board)"
+              : activeOrSubmitted.assigned_officer_tier?.includes("JMC")
               ? "Jaipur Municipal Corporation"
               : "Municipal Grievance Redressal Wing",
             channel_name: "Jaipur Samadhan Citizen Portal",
-            expected_resolution_days: draftComplaint.expected_resolution_days,
+            expected_resolution_days: activeOrSubmitted.expected_resolution_days,
             is_complete: true,
             missing_fields: [],
-            draft_description: draftComplaint.description_draft,
-            payload_checksum_sha256: draftComplaint.payload_checksum_sha256,
-            assigned_officer_tier: draftComplaint.assigned_officer_tier,
+            structured_fields: restoredFields,
+            draft_description: activeOrSubmitted.description_draft || activeOrSubmitted.description_original,
+            payload_checksum_sha256: activeOrSubmitted.payload_checksum_sha256,
+            assigned_officer_tier: activeOrSubmitted.assigned_officer_tier,
           });
         } else {
           setActiveDraft(null);
@@ -150,15 +176,61 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, activeDraft, uploadingPhoto, voiceProcessing]);
 
-  // Cleanup audio stream on unmount
+  // Cleanup audio stream & TTS synthesis on unmount
   useEffect(() => {
     return () => {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
       }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
     };
   }, []);
+
+  const stopSpeech = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingMsgId(null);
+  };
+
+  const speakReply = (text: string, msgId: string, langHint?: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+
+    const cleaned = text
+      .replace(/https?:\/\/\S+/g, "")
+      .replace(/[•*#`_]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!cleaned) return;
+
+    const hasDevanagari = /[\u0900-\u097F]/.test(cleaned);
+    const targetLang =
+      langHint ||
+      (hasDevanagari || language === "hi" ? "hi-IN" : "en-IN");
+
+    const utterance = new SpeechSynthesisUtterance(cleaned);
+    utterance.lang = targetLang;
+    utterance.rate = 0.98;
+
+    const voices = window.speechSynthesis.getVoices();
+    const matchedVoice =
+      voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
+    if (matchedVoice) {
+      utterance.voice = matchedVoice;
+    }
+
+    utterance.onstart = () => setSpeakingMsgId(msgId);
+    utterance.onend = () => setSpeakingMsgId(null);
+    utterance.onerror = () => setSpeakingMsgId(null);
+
+    setSpeakingMsgId(msgId);
+    window.speechSynthesis.speak(utterance);
+  };
 
   // Helper to ensure an active case exists, auto-creating if needed
   const ensureCase = async (initialTitle?: string): Promise<Case> => {
@@ -213,6 +285,9 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
+      if (autoSpeak) {
+        speakReply(response.reply, assistantMsg.id);
+      }
 
       // Only update activeDraft when formal draft is formulated and complete
       if (response.complaint_draft && response.complaint_draft.is_complete) {
@@ -348,9 +423,17 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
         case_id: activeCase.id,
         content: turnResponse.reply_message,
         created_at: new Date().toISOString(),
+        role: "assistant",
       };
 
       setMessages((prev) => [...prev, userMsg, assistantMsg]);
+      if (autoSpeak) {
+        speakReply(
+          turnResponse.reply_message,
+          assistantMsg.id,
+          turnResponse.speech_lang_tag
+        );
+      }
 
       if (turnResponse.requires_approval && turnResponse.draft_description) {
         setActiveDraft({
@@ -360,6 +443,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
           status: "awaiting_approval",
           is_complete: true,
           missing_fields: [],
+          structured_fields: turnResponse.structured_fields || [],
           draft_description: turnResponse.draft_description,
           payload_checksum_sha256: turnResponse.approval_hash || undefined,
           expected_resolution_days: turnResponse.expected_days || undefined,
@@ -509,15 +593,54 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
           </div>
         </div>
 
-        {activeDraft?.status === "submitted" && (
+        <div className="flex items-center space-x-2">
           <button
-            onClick={() => onOpenTracking(activeDraft.id)}
-            className="flex items-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-3 py-1.5 rounded-md shadow-2xs transition-colors cursor-pointer"
+            type="button"
+            onClick={() => {
+              if (autoSpeak) {
+                stopSpeech();
+                setAutoSpeak(false);
+              } else {
+                setAutoSpeak(true);
+              }
+            }}
+            className={`inline-flex items-center space-x-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md border transition-colors cursor-pointer ${
+              autoSpeak
+                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                : "bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800"
+            }`}
+            title={
+              language === "hi"
+                ? "सहायक उत्तर बोलकर सुनाएँ (TTS)"
+                : "Toggle spoken voice replies (TTS)"
+            }
           >
-            <ExternalLink className="w-3 h-3" />
-            <span>{language === "hi" ? "स्थिति देखें" : "Track Status"}</span>
+            {autoSpeak ? (
+              <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+            )}
+            <span className="hidden sm:inline">
+              {language === "hi"
+                ? autoSpeak
+                  ? "आवाज़ उत्तर चालू"
+                  : "आवाज़ बंद"
+                : autoSpeak
+                ? "Voice Reply On"
+                : "Voice Muted"}
+            </span>
           </button>
-        )}
+
+          {activeDraft?.status === "submitted" && (
+            <button
+              onClick={() => onOpenTracking(activeDraft.id)}
+              className="flex items-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-3 py-1.5 rounded-md shadow-2xs transition-colors cursor-pointer"
+            >
+              <ExternalLink className="w-3 h-3" />
+              <span>{language === "hi" ? "स्थिति देखें" : "Track Status"}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Main Conversation Stream */}
@@ -582,9 +705,33 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                     }`}
                   >
                     {!isUser && (
-                      <div className="flex items-center space-x-1.5 mb-1.5 text-slate-500 font-medium text-[11px] border-b border-slate-100 pb-1">
-                        <ShieldCheck className="w-3.5 h-3.5 text-slate-700" />
-                        <span>Jan Sarathi Assistant</span>
+                      <div className="flex items-center justify-between mb-1.5 text-slate-500 font-medium text-[11px] border-b border-slate-100 pb-1">
+                        <div className="flex items-center space-x-1.5">
+                          <ShieldCheck className="w-3.5 h-3.5 text-slate-700" />
+                          <span>Jan Sarathi Assistant</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            speakingMsgId === m.id
+                              ? stopSpeech()
+                              : speakReply(m.content, m.id)
+                          }
+                          className="inline-flex items-center space-x-1 text-[10px] font-semibold text-slate-500 hover:text-slate-900 px-1.5 py-0.5 rounded hover:bg-slate-100 cursor-pointer"
+                          title={speakingMsgId === m.id ? "Stop speaking" : "Listen aloud"}
+                        >
+                          {speakingMsgId === m.id ? (
+                            <>
+                              <Square className="w-2.5 h-2.5 text-rose-600 fill-current" />
+                              <span className="text-rose-600">Stop</span>
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="w-3 h-3" />
+                              <span>Listen</span>
+                            </>
+                          )}
+                        </button>
                       </div>
                     )}
                     <p className="whitespace-pre-line">{m.content}</p>

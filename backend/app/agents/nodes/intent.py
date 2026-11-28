@@ -3,6 +3,7 @@
 import re
 from typing import Any
 from app.agents.state import JanSarathiGraphState
+from app.modules.assistant.category_schemas import get_required_fields_for_category
 from app.modules.assistant.extractor import analyze_citizen_intent
 from app.modules.jurisdiction.seed_data import PILOT_CATEGORIES
 
@@ -108,6 +109,9 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
             existing_entities["address"] = analysis.address
         if analysis.pole_number:
             existing_entities["pole_number"] = analysis.pole_number
+        for k, v in (analysis.category_fields or {}).items():
+            if v is not None:
+                existing_entities[k] = v
     else:
         if analysis.ward:
             existing_entities["ward"] = analysis.ward
@@ -117,6 +121,9 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
             existing_entities["address"] = f"{existing_entities['address']}, {analysis.address}"
         if analysis.pole_number:
             existing_entities["pole_number"] = analysis.pole_number
+        for k, v in (analysis.category_fields or {}).items():
+            if v is not None:
+                existing_entities[k] = v
 
     category = analysis.category or state.get("category")
 
@@ -144,7 +151,11 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
 
     if category and category in PILOT_CATEGORIES:
         category_info = PILOT_CATEGORIES[category]
-        required_fields = list(category_info.required_fields)
+        required_fields = list(
+            dict.fromkeys(
+                list(category_info.required_fields) + get_required_fields_for_category(category)
+            )
+        )
 
         for field in required_fields:
             if field == "description" and not raw_input and not history:
@@ -153,6 +164,8 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
                 missing_fields.append("location_address")
             elif field == "location_ward" and not existing_entities.get("ward"):
                 missing_fields.append("location_ward")
+            elif field not in ("description", "location_address", "location_ward") and not existing_entities.get(field):
+                missing_fields.append(field)
 
     res = {
         "intent": analysis.intent,

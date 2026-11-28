@@ -98,11 +98,15 @@ def login_user(
             detail="Inactive user",
         )
 
-    access_token = create_access_token(str(user.id))
+    access_token = create_access_token(
+        str(user.id),
+        role=user.role.value,
+    )
 
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
+        role=user.role,
     )
 
 @router.get(

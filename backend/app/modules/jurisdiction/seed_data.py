@@ -46,6 +46,19 @@ PILOT_CATEGORIES: dict[str, CategoryInfo] = {
         expected_days=2,
         required_fields=["description", "location_address", "location_ward"],
     ),
+    "water_supply": CategoryInfo(
+        key="water_supply",
+        name_en="Water Supply & Pipeline",
+        name_hi="पेयजल व पाइपलाइन",
+        description="No drinking water supply, contaminated water, or burst main pipeline.",
+        expected_days=2,
+        required_fields=[
+            "description",
+            "location_address",
+            "location_ward",
+            "supply_issue_type",
+        ],
+    ),
 }
 
 
@@ -99,15 +112,20 @@ def seed_jaipur_registry(db: Session) -> None:
         ("IN-RJ-JAI-ZONE-MANSAROVAR", "Mansarovar Zone", "मानसरोवर ज़ोन", [
             ("IN-RJ-JAI-WARD-24", "Ward 24", "वार्ड 24"),
             ("IN-RJ-JAI-WARD-25", "Ward 25", "वार्ड 25"),
+            ("IN-RJ-JAI-WARD-52", "Ward 52", "वार्ड 52"),
+            ("IN-RJ-JAI-WARD-74", "Ward 74", "वार्ड 74"),
         ]),
         ("IN-RJ-JAI-ZONE-CIVILLINES", "Civil Lines Zone", "सिविल लाइन्स ज़ोन", [
             ("IN-RJ-JAI-WARD-42", "Ward 42", "वार्ड 42"),
             ("IN-RJ-JAI-WARD-43", "Ward 43", "वार्ड 43"),
+            ("IN-RJ-JAI-WARD-72", "Ward 72", "वार्ड 72"),
         ]),
         ("IN-RJ-JAI-ZONE-SANGANER", "Sanganer Zone", "सांगानेर ज़ोन", [
             ("IN-RJ-JAI-WARD-75", "Ward 75", "वार्ड 75"),
+            ("IN-RJ-JAI-WARD-76", "Ward 76", "वार्ड 76"),
         ]),
         ("IN-RJ-JAI-ZONE-HAWAMAHAL", "Hawa Mahal Zone", "हवा महल ज़ोन", [
+            ("IN-RJ-JAI-WARD-68", "Ward 68", "वार्ड 68"),
             ("IN-RJ-JAI-WARD-91", "Ward 91", "वार्ड 91"),
         ]),
         ("IN-RJ-JAI-ZONE-VIDHYADHAR", "Vidhyadhar Nagar Zone", "विद्याधर नगर ज़ोन", [
@@ -179,6 +197,14 @@ def seed_jaipur_registry(db: Session) -> None:
             "0141-2742823",
             "https://samadhan.jaipurmc.org",
         ),
+        (
+            "PHED_JAIPUR",
+            "Public Health Engineering Department (PHED / Jaipur Jal Board)",
+            "जन स्वास्थ्य अभियांत्रिकी विभाग (जलदाय विभाग जयपुर)",
+            "Drinking Water Supply & Pipelines",
+            "0141-2222585",
+            "https://sampark.rajasthan.gov.in",
+        ),
     ]
 
     authorities_map: dict[str, Authority] = {}
@@ -247,6 +273,13 @@ def seed_jaipur_registry(db: Session) -> None:
             samadhan_portal.id,
             2,
             "https://samadhan.jaipurmc.org/CitizenCharter/Drainage",
+        ),
+        (
+            "water_supply",
+            authorities_map["PHED_JAIPUR"].id,
+            samadhan_portal.id,
+            2,
+            "https://phedwater.rajasthan.gov.in",
         ),
     ]
 

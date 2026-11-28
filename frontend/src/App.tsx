@@ -5,8 +5,15 @@ import { CaseWorkspace } from "./components/CaseWorkspace";
 import { TrackingView } from "./components/TrackingView";
 import { AuthModal } from "./components/AuthModal";
 import { AuthView } from "./components/AuthView";
+import { AdminAuthView } from "./components/admin/AdminAuthView";
+import { AdminDashboard } from "./components/admin/AdminDashboard";
 import { api } from "./api";
-import type { Case, User, GrievanceTrackingResponse } from "./types/api";
+import type {
+  Case,
+  CitizenNotificationItem,
+  User,
+  GrievanceTrackingResponse,
+} from "./types/api";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
 export function App() {
@@ -17,9 +24,42 @@ export function App() {
   const [selectedCaseId, setSelectedCaseId] = useState<string | null>(null);
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() =>
+    window.location.pathname.startsWith("/admin")
+  );
 
   // Tracking View State
   const [trackingData, setTrackingData] = useState<GrievanceTrackingResponse | null>(null);
+  const [notifications, setNotifications] = useState<CitizenNotificationItem[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
+
+  const navigatePortal = (mode: "citizen" | "admin") => {
+    const targetPath = mode === "admin" ? "/admin" : "/";
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, "", targetPath);
+    }
+    setIsAdminRoute(mode === "admin");
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setIsAdminRoute(window.location.pathname.startsWith("/admin"));
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const handleAuthenticatedUser = (userData: User) => {
+    setUser(userData);
+    const isOff = userData.role === "official" || userData.role === "authority_admin";
+    if (isOff) {
+      navigatePortal("admin");
+    } else {
+      navigatePortal("citizen");
+      loadCases();
+      loadNotifications();
+    }
+  };
 
   // Check login on initial load
   useEffect(() => {
@@ -29,7 +69,15 @@ export function App() {
         .getMe()
         .then((userData) => {
           setUser(userData);
-          loadCases();
+          if (userData.role === "official" || userData.role === "authority_admin") {
+            if (!window.location.pathname.startsWith("/admin")) {
+              window.history.replaceState({}, "", "/admin");
+              setIsAdminRoute(true);
+            }
+          } else {
+            loadCases();
+            loadNotifications();
+          }
         })
         .catch(() => {
           api.auth.logout();
@@ -52,12 +100,50 @@ export function App() {
     }
   };
 
+  const loadNotifications = async () => {
+    try {
+      const resp = await api.notifications.list();
+      setNotifications(resp.items);
+      setUnreadNotifications(resp.unread_count);
+    } catch (err) {
+      console.error("Failed to load notifications", err);
+    }
+  };
+
+  const handleNotificationClick = async (item: CitizenNotificationItem) => {
+    if (!item.is_read) {
+      try {
+        await api.notifications.markRead(item.id);
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+        );
+        setUnreadNotifications((prev) => Math.max(0, prev - 1));
+      } catch (err) {
+        console.error("Failed to mark notification read", err);
+      }
+    }
+    setSelectedCaseId(item.case_id);
+    await handleOpenTracking(item.complaint_id);
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await api.notifications.markAllRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      setUnreadNotifications(0);
+    } catch (err) {
+      console.error("Failed to mark all notifications read", err);
+    }
+  };
+
   const handleLogout = () => {
     api.auth.logout();
     setUser(null);
     setCases([]);
     setSelectedCaseId(null);
     setTrackingData(null);
+    setNotifications([]);
+    setUnreadNotifications(0);
     setIsMobileSidebarOpen(false);
   };
 
@@ -89,6 +175,8 @@ export function App() {
   };
 
   const currentCase = cases.find((c) => c.id === selectedCaseId) || null;
+  const isOfficialUser =
+    user?.role === "official" || user?.role === "authority_admin";
 
   if (isCheckingAuth) {
     return (
@@ -115,16 +203,31 @@ export function App() {
         onLogout={handleLogout}
         onOpenAuth={() => setIsAuthOpen(true)}
         onToggleSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
+        isAdminMode={isAdminRoute || isOfficialUser}
+        onSwitchPortal={() =>
+          navigatePortal(isAdminRoute ? "citizen" : "admin")
+        }
+        notifications={notifications}
+        unreadCount={unreadNotifications}
+        onNotificationClick={handleNotificationClick}
+        onMarkAllRead={handleMarkAllRead}
       />
 
       {!user ? (
-        <AuthView
-          language={language}
-          onSuccess={(newUser) => {
-            setUser(newUser);
-            loadCases();
-          }}
-        />
+        isAdminRoute ? (
+          <AdminAuthView
+            onSuccess={handleAuthenticatedUser}
+            onSwitchToCitizen={() => navigatePortal("citizen")}
+          />
+        ) : (
+          <AuthView
+            language={language}
+            onSuccess={handleAuthenticatedUser}
+            onOpenOfficialPortal={() => navigatePortal("admin")}
+          />
+        )
+      ) : isOfficialUser ? (
+        <AdminDashboard user={user} />
       ) : (
         <main className="flex-1 flex overflow-hidden relative">
           {/* Desktop Persistent Sidebar */}
@@ -186,10 +289,7 @@ export function App() {
       <AuthModal
         isOpen={isAuthOpen}
         onClose={() => setIsAuthOpen(false)}
-        onSuccess={(newUser) => {
-          setUser(newUser);
-          loadCases();
-        }}
+        onSuccess={handleAuthenticatedUser}
       />
     </div>
   );

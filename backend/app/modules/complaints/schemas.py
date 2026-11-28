@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -62,8 +63,11 @@ class ComplaintResponse(BaseModel):
     language_code: str
     location_address: str | None
     location_ward: str | None
+    structured_payload: dict[str, Any] | None = None
     authority_id: UUID | None = None
     channel_id: UUID | None = None
+    jurisdiction_id: UUID | None = None
+    assigned_official_id: UUID | None = None
     status: ComplaintStatus
     approved_at: datetime | None
     payload_checksum_sha256: str | None = None
@@ -75,5 +79,18 @@ class ComplaintResponse(BaseModel):
     escalated_at: datetime | None = None
     reminder_count: int = 0
     assigned_officer_tier: str | None = None
+    has_evidence: bool = False
+    evidence_verified: bool = False
+    evidence_confidence: float | None = None
+    gps_latitude: float | None = None
+    gps_longitude: float | None = None
+    assigned_at: datetime | None = None
+    acknowledged_at: datetime | None = None
+    last_official_action_at: datetime | None = None
+    resolved_at: datetime | None = None
+    resolution_notes: str | None = None
+    reopened_count: int = 0
+    priority_override: int | None = None
+    priority_override_reason: str | None = None
     created_at: datetime
     updated_at: datetime

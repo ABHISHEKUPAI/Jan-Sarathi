@@ -8,6 +8,8 @@ import {
   CheckCircle2,
   Loader2,
   BellRing,
+  Zap,
+  ShieldAlert,
 } from "lucide-react";
 import type { GrievanceTrackingResponse } from "../types/api";
 
@@ -73,8 +75,23 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
                 Official Grievance ID
               </span>
-              <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold px-2 py-0.5 rounded">
-                TRANSMITTED TO PORTAL
+              <span
+                className={`text-xs font-bold px-2 py-0.5 rounded border uppercase ${
+                  trackingData.status === "resolved" ||
+                  trackingData.status === "closed"
+                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                    : trackingData.status === "rejected"
+                    ? "bg-rose-50 text-rose-800 border-rose-200"
+                    : trackingData.status === "in_progress"
+                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                    : trackingData.status === "acknowledged"
+                    ? "bg-indigo-50 text-indigo-800 border-indigo-200"
+                    : "bg-emerald-50 text-emerald-800 border-emerald-200"
+                }`}
+              >
+                {trackingData.status === "submitted"
+                  ? "TRANSMITTED TO PORTAL"
+                  : trackingData.status.replace("_", " ")}
               </span>
             </div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 mt-1 font-mono">
@@ -129,10 +146,18 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
             </div>
             <p
               className={`text-sm font-bold ${
-                trackingData.is_overdue ? "text-rose-600" : "text-emerald-700"
+                trackingData.status === "resolved" ||
+                trackingData.status === "closed"
+                  ? "text-emerald-700"
+                  : trackingData.is_overdue
+                  ? "text-rose-600"
+                  : "text-emerald-700"
               }`}
             >
-              {trackingData.is_overdue
+              {trackingData.status === "resolved" ||
+              trackingData.status === "closed"
+                ? "Resolved by Authority"
+                : trackingData.is_overdue
                 ? `SLA Breached (${trackingData.days_overdue}d overdue)`
                 : `${trackingData.days_remaining} Days Remaining`}
             </p>
@@ -149,6 +174,78 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
           </div>
         </div>
 
+        {/* Automated SLA Watchdog & 181 Auto-Refiling Status */}
+        {trackingData.status !== "resolved" &&
+          trackingData.status !== "closed" &&
+          trackingData.status !== "rejected" && (
+            <div
+              className={`border rounded-lg p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                trackingData.auto_escalated
+                  ? "bg-rose-50/70 border-rose-200"
+                  : "bg-indigo-50/60 border-indigo-200"
+              }`}
+            >
+              <div className="flex items-start space-x-3">
+                <div
+                  className={`p-2 rounded-md shrink-0 ${
+                    trackingData.auto_escalated
+                      ? "bg-rose-100 text-rose-700"
+                      : "bg-indigo-100 text-indigo-700"
+                  }`}
+                >
+                  {trackingData.auto_escalated ? (
+                    <ShieldAlert className="w-4 h-4" />
+                  ) : (
+                    <Zap className="w-4 h-4" />
+                  )}
+                </div>
+                <div>
+                  <div className="flex items-center flex-wrap gap-2">
+                    <h4 className="text-xs font-bold text-slate-900">
+                      {trackingData.auto_escalated
+                        ? "Auto-Escalated & Refiled on Rajasthan Sampark 181"
+                        : "Automated SLA Watchdog & Auto-Refiling Active"}
+                    </h4>
+                    {trackingData.auto_escalated && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-600 text-white uppercase">
+                        Auto-Refiled ×{trackingData.auto_refiled_count || 1}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                    {trackingData.auto_escalated
+                      ? `Due to official inaction or SLA expiry, Jan Sarathi automatically escalated this case to Level ${trackingData.escalation_level} and generated Sampark 181 Refiling Docket ${trackingData.refiled_grievance_id || "RJ26SAM"}.`
+                      : "If no official acknowledgement occurs within 24 hours or the statutory SLA expires without resolution, Jan Sarathi automatically escalates to the appellate officer and refiles under Rajasthan Sampark 181."}
+                  </p>
+                  {trackingData.next_auto_escalation_at && trackingData.escalation_level < 2 && (
+                    <p className="text-[11px] font-medium text-slate-500 mt-1">
+                      Next automatic escalation check:{" "}
+                      <span className="font-semibold text-slate-800">
+                        {new Date(trackingData.next_auto_escalation_at).toLocaleString(undefined, {
+                          day: "numeric",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {trackingData.refiled_grievance_id && (
+                <div className="bg-white border border-rose-200 rounded-md px-3 py-2 shrink-0 text-right">
+                  <span className="text-[10px] font-semibold uppercase text-slate-400 block">
+                    181 Auto-Refiled Docket
+                  </span>
+                  <span className="text-xs font-bold font-mono text-rose-700">
+                    {trackingData.refiled_grievance_id}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
         {/* Lifecycle Stepper Timeline */}
         <div className="bg-white border border-slate-200 rounded-lg p-6 shadow-xs">
           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-6">
@@ -156,33 +253,44 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
           </h3>
 
           <div className="relative pl-6 border-l-2 border-slate-200 space-y-6">
-            {trackingData.timeline.map((event, index) => (
-              <div key={index} className="relative">
-                {/* Circle Icon */}
-                <div className="absolute -left-[31px] top-0.5 w-6 h-6 rounded-full bg-slate-900 text-white flex items-center justify-center">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                </div>
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <h4 className="text-xs font-bold text-slate-900">{event.title}</h4>
-                    <span className="text-[10px] text-slate-400 font-medium">
-                      {new Date(event.timestamp).toLocaleString(undefined, {
-                        day: "numeric",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
+            {trackingData.timeline.map((event, index) => {
+              const isAutoEsc = event.event_type === "auto_escalated";
+              return (
+                <div key={index} className="relative">
+                  {/* Circle Icon */}
+                  <div
+                    className={`absolute -left-[31px] top-0.5 w-6 h-6 rounded-full text-white flex items-center justify-center ${
+                      isAutoEsc ? "bg-rose-600" : "bg-slate-900"
+                    }`}
+                  >
+                    {isAutoEsc ? (
+                      <Zap className="w-3.5 h-3.5 text-amber-200" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                    )}
                   </div>
-                  <p className="text-xs text-slate-600 mt-0.5">{event.description}</p>
-                  {event.officer_tier && (
-                    <span className="inline-block mt-1 text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
-                      Officer: {event.officer_tier}
-                    </span>
-                  )}
+                  <div>
+                    <div className="flex items-center space-x-2">
+                      <h4 className="text-xs font-bold text-slate-900">{event.title}</h4>
+                      <span className="text-[10px] text-slate-400 font-medium">
+                        {new Date(event.timestamp).toLocaleString(undefined, {
+                          day: "numeric",
+                          month: "short",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-0.5">{event.description}</p>
+                    {event.officer_tier && (
+                      <span className="inline-block mt-1 text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                        Officer: {event.officer_tier}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -211,7 +319,17 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                 (Executive Engineer / Additional Commissioner).
               </p>
 
-              {showRemindForm ? (
+              {trackingData.status === "resolved" ||
+              trackingData.status === "closed" ||
+              trackingData.status === "rejected" ? (
+                <div className="mt-4 p-3 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                  This grievance has reached status{" "}
+                  <strong className="uppercase">
+                    {trackingData.status.replace("_", " ")}
+                  </strong>
+                  . Check the lifecycle timeline above for official remarks.
+                </div>
+              ) : showRemindForm ? (
                 <form onSubmit={handleRemindSubmit} className="mt-4 space-y-3 bg-white p-4 rounded-md border border-amber-200">
                   <label className="block text-xs font-semibold text-slate-800">
                     Reason for Reminder / Escalation

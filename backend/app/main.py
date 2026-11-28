@@ -1,5 +1,6 @@
 
 import time
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,11 +15,14 @@ import app.modules.complaints.models  # noqa: F401
 import app.modules.knowledge.models  # noqa: F401
 
 from app.agents.graphs.grievance_graph import grievance_graph
+from app.core.scheduler import escalation_scheduler
 from app.db.session import get_db
+from app.modules.admin.router import router as admin_router
 from app.modules.assistant.router import router as assistant_router
 from app.modules.auth.router import router as auth_router
 from app.modules.cases.router import router as cases_router
 from app.modules.complaints.router import router as complaints_router
+from app.modules.dispatch.router import notifications_router
 from app.modules.dispatch.router import router as dispatch_router
 from app.modules.jurisdiction.router import router as jurisdiction_router
 from app.modules.knowledge.router import router as knowledge_router
@@ -26,10 +30,21 @@ from app.modules.streaming.router import router as streaming_router
 from app.modules.vision.router import router as vision_router
 from app.modules.voice.router import router as voice_router
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    escalation_scheduler.start()
+    try:
+        yield
+    finally:
+        await escalation_scheduler.stop()
+
+
 app = FastAPI(
     title="JanSaarthi API",
     description="Nationwide citizen-government assistance platform with state-aware knowledge and verified government workflows",
     version="0.2.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -87,6 +102,7 @@ def health_check(response: Response, db: Session = Depends(get_db)):
             "computer_vision": {"status": "ok"},
             "whisper_asr": {"status": "ok"},
             "real_time_streaming": {"status": "ok"},
+            "escalation_watchdog": escalation_scheduler.status_snapshot(),
         },
     }
 
@@ -108,6 +124,11 @@ app.include_router(
 
 app.include_router(
     dispatch_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    notifications_router,
     prefix="/api/v1",
 )
 
@@ -138,5 +159,10 @@ app.include_router(
 
 app.include_router(
     streaming_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    admin_router,
     prefix="/api/v1",
 )

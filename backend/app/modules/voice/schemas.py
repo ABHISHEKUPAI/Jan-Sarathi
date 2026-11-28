@@ -39,3 +39,10 @@ class VoiceTurnResponse(BaseModel):
     approval_hash: str | None = Field(
         None, description="SHA-256 payload checksum for citizen consent"
     )
+    speech_lang_tag: str = Field(
+        default="hi-IN",
+        description="BCP-47 TTS locale tag for voice synthesis (e.g. 'hi-IN', 'en-IN')",
+    )
+    expected_days: int | None = None
+    assigned_officer_tier: str | None = None
+    structured_fields: list[dict[str, str]] = Field(default_factory=list)

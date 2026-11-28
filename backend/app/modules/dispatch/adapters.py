@@ -29,6 +29,11 @@ OFFICER_HIERARCHIES: dict[str, list[str]] = {
         "Executive Engineer (Sewerage) / First Appellate Authority",
         "Chief Engineer / Special Monitoring Cell",
     ],
+    "water_supply": [
+        "Junior Engineer (PHED), Water Supply Wing",
+        "Executive Engineer (PHED) / First Appellate Authority",
+        "Superintending Engineer (PHED) / District Collector Monitoring Cell",
+    ],
 }
 
 DEFAULT_HIERARCHY: list[str] = [
@@ -59,6 +64,36 @@ def generate_15_digit_grievance_id(portal_code: str = "JMC") -> str:
 
 class BaseDispatchAdapter(ABC):
     """Abstract interface for official government grievance submission gateways."""
+
+    def build_portal_payload(self, complaint: Complaint) -> dict:
+        """Map category-specific structured fields into the gateway's native schema."""
+        structured = dict(complaint.structured_payload or {})
+        base = {
+            "category": complaint.category or "general",
+            "ward": complaint.location_ward,
+            "address": complaint.location_address,
+            "description": complaint.description_draft or complaint.description_original,
+            "structured_fields": structured,
+        }
+        if complaint.category == "street_lighting":
+            base["wing"] = "Public Lighting"
+            base["pole_number"] = structured.get("pole_number")
+            base["fault_type"] = structured.get("fault_type")
+        elif complaint.category == "sanitation_garbage":
+            base["wing"] = "Health & Sanitation"
+            base["waste_type"] = structured.get("waste_type")
+        elif complaint.category == "road_defects":
+            base["wing"] = "Civil Engineering"
+            base["defect_type"] = structured.get("defect_type")
+            base["traffic_hazard"] = structured.get("traffic_hazard")
+        elif complaint.category == "drainage_waterlogging":
+            base["wing"] = "Sewerage & Drainage"
+            base["drain_issue_type"] = structured.get("drain_issue_type")
+        elif complaint.category == "water_supply":
+            base["wing"] = "PHED Water Supply"
+            base["supply_issue_type"] = structured.get("supply_issue_type")
+            base["consumer_number"] = structured.get("consumer_number")
+        return base
 
     @abstractmethod
     def dispatch(
@@ -147,6 +182,26 @@ class RajasthanSamparkAdapter(BaseDispatchAdapter):
                 f"Track status via portal or call toll-free helpline 181."
             ),
         )
+
+    def refile_escalation(
+        self,
+        complaint: Complaint,
+        new_level: int,
+        new_officer_tier: str,
+        trigger_reason: str,
+    ) -> tuple[str, str]:
+        """Auto-refile an unresolved grievance onto Rajasthan Sampark 181 appellate queue.
+
+        Returns a tuple of ``(refiled_grievance_id, gateway_acknowledgement)``.
+        """
+        refiled_id = generate_15_digit_grievance_id(portal_code="SAM")
+        orig_id = complaint.external_grievance_id or str(complaint.id)[:8].upper()
+        ack = (
+            f"Auto-refiled on Rajasthan Sampark 181 under escalation docket '{refiled_id}' "
+            f"(referencing original Grievance ID '{orig_id}') due to {trigger_reason}. "
+            f"Routed to Level {new_level}: {new_officer_tier}."
+        )
+        return refiled_id, ack
 
 
 def get_adapter_for_complaint(complaint: Complaint) -> BaseDispatchAdapter:

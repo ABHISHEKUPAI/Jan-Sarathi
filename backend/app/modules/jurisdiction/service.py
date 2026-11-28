@@ -1,12 +1,13 @@
 """Service layer for deterministic authority routing."""
 
+import re
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
-from app.modules.auth.models import User
+from app.modules.auth.models import User, UserRole
 from app.modules.complaints.models import Complaint
 from app.modules.jurisdiction.models import (
     Authority,
@@ -23,6 +24,33 @@ from app.modules.jurisdiction.schemas import (
     RoutingStatus,
 )
 from app.modules.jurisdiction.seed_data import PILOT_CATEGORIES
+
+AREA_TO_ZONE_CODE: dict[str, str] = {
+    "mansarovar": "IN-RJ-JAI-ZONE-MANSAROVAR",
+    "malviya nagar": "IN-RJ-JAI-ZONE-MANSAROVAR",
+    "gandhi nagar": "IN-RJ-JAI-ZONE-MANSAROVAR",
+    "gopalpura": "IN-RJ-JAI-ZONE-MANSAROVAR",
+    "durgapura": "IN-RJ-JAI-ZONE-MANSAROVAR",
+    "civil lines": "IN-RJ-JAI-ZONE-CIVILLINES",
+    "bapu nagar": "IN-RJ-JAI-ZONE-CIVILLINES",
+    "c-scheme": "IN-RJ-JAI-ZONE-CIVILLINES",
+    "panch batti": "IN-RJ-JAI-ZONE-CIVILLINES",
+    "sodala": "IN-RJ-JAI-ZONE-CIVILLINES",
+    "sanganer": "IN-RJ-JAI-ZONE-SANGANER",
+    "jagatpura": "IN-RJ-JAI-ZONE-SANGANER",
+    "pratap nagar": "IN-RJ-JAI-ZONE-SANGANER",
+    "hawa mahal": "IN-RJ-JAI-ZONE-HAWAMAHAL",
+    "amer": "IN-RJ-JAI-ZONE-HAWAMAHAL",
+    "ajmeri gate": "IN-RJ-JAI-ZONE-HAWAMAHAL",
+    "kishanpole": "IN-RJ-JAI-ZONE-HAWAMAHAL",
+    "johri bazaar": "IN-RJ-JAI-ZONE-HAWAMAHAL",
+    "raja park": "IN-RJ-JAI-ZONE-HAWAMAHAL",
+    "vidhyadhar": "IN-RJ-JAI-ZONE-VIDHYADHAR",
+    "vaishali nagar": "IN-RJ-JAI-ZONE-VIDHYADHAR",
+    "jhotwara": "IN-RJ-JAI-ZONE-VIDHYADHAR",
+    "murlipura": "IN-RJ-JAI-ZONE-VIDHYADHAR",
+    "shastri nagar": "IN-RJ-JAI-ZONE-VIDHYADHAR",
+}
 
 
 def get_supported_categories() -> list[CategoryInfo]:
@@ -51,14 +79,51 @@ def get_jurisdictions(
     return list(db.scalars(statement).all())
 
 
-def _find_best_jurisdiction(
+def get_jurisdiction_subtree_ids(
     db: Session,
-    request: RoutingRequest,
+    root_jurisdiction_id: UUID,
+) -> set[UUID]:
+    """Return root jurisdiction ID plus all descendant jurisdiction IDs."""
+    all_nodes = db.scalars(select(Jurisdiction)).all()
+    children_map: dict[UUID | None, list[UUID]] = {}
+    for node in all_nodes:
+        children_map.setdefault(node.parent_id, []).append(node.id)
+
+    visited: set[UUID] = set()
+    stack = [root_jurisdiction_id]
+    while stack:
+        current = stack.pop()
+        if current in visited:
+            continue
+        visited.add(current)
+        stack.extend(children_map.get(current, []))
+    return visited
+
+
+def resolve_jurisdiction_for_complaint(
+    db: Session,
+    ward: str | None = None,
+    address: str | None = None,
+    zone: str | None = None,
 ) -> Jurisdiction | None:
-    """Find the most specific matching jurisdiction in the database."""
-    # 1. Search for specific ward if provided
-    if request.ward:
-        ward_clean = request.ward.strip()
+    """Resolve the most specific Jurisdiction node for a complaint location."""
+    if ward:
+        ward_clean = ward.strip()
+        digits = re.findall(r"\d+", ward_clean)
+        if digits:
+            ward_num = digits[0]
+            exact_ward = db.scalar(
+                select(Jurisdiction).where(
+                    Jurisdiction.level == JurisdictionLevel.WARD,
+                    or_(
+                        func.lower(Jurisdiction.name) == f"ward {ward_num}",
+                        func.lower(Jurisdiction.code) == f"in-rj-jai-ward-{ward_num}",
+                    ),
+                )
+            )
+            if exact_ward:
+                return exact_ward
+
         ward_match = db.scalar(
             select(Jurisdiction).where(
                 Jurisdiction.level == JurisdictionLevel.WARD,
@@ -71,9 +136,8 @@ def _find_best_jurisdiction(
         if ward_match:
             return ward_match
 
-    # 2. Search for specific zone if provided
-    if request.zone:
-        zone_clean = request.zone.strip()
+    if zone:
+        zone_clean = zone.strip()
         zone_match = db.scalar(
             select(Jurisdiction).where(
                 Jurisdiction.level == JurisdictionLevel.ZONE,
@@ -86,21 +150,41 @@ def _find_best_jurisdiction(
         if zone_match:
             return zone_match
 
-    # 3. Check if address mentions any known zone/ward name
-    if request.address:
-        address_lower = request.address.lower()
+    if address:
+        address_lower = address.lower()
         zones = db.scalars(
             select(Jurisdiction).where(
                 Jurisdiction.level == JurisdictionLevel.ZONE
             )
         ).all()
         for z in zones:
-            if z.name.lower() in address_lower:
+            zone_short = z.name.lower().replace(" zone", "")
+            if z.name.lower() in address_lower or zone_short in address_lower:
                 return z
 
-    # 4. Fallback to Jaipur Municipal Corporation local body level
+        for area_kw, zone_code in AREA_TO_ZONE_CODE.items():
+            if area_kw in address_lower:
+                mapped_zone = db.scalar(
+                    select(Jurisdiction).where(Jurisdiction.code == zone_code)
+                )
+                if mapped_zone:
+                    return mapped_zone
+
     return db.scalar(
         select(Jurisdiction).where(Jurisdiction.code == "IN-RJ-JAI-JMC")
+    )
+
+
+def _find_best_jurisdiction(
+    db: Session,
+    request: RoutingRequest,
+) -> Jurisdiction | None:
+    """Find the most specific matching jurisdiction in the database."""
+    return resolve_jurisdiction_for_complaint(
+        db=db,
+        ward=request.ward,
+        address=request.address,
+        zone=request.zone,
     )
 
 
@@ -187,6 +271,91 @@ def resolve_authority(
     )
 
 
+def find_accountable_official_for_complaint(
+    db: Session,
+    complaint: Complaint,
+) -> User | None:
+    """Find the most specific active government official responsible for a complaint."""
+    jur_chain: list[UUID] = []
+    if complaint.jurisdiction_id:
+        current = db.get(Jurisdiction, complaint.jurisdiction_id)
+        while current is not None:
+            jur_chain.append(current.id)
+            current = current.parent
+
+    if complaint.authority_id:
+        for jur_id in jur_chain:
+            official = db.scalar(
+                select(User).where(
+                    User.role == UserRole.OFFICIAL,
+                    User.is_active.is_(True),
+                    User.authority_id == complaint.authority_id,
+                    User.jurisdiction_id == jur_id,
+                )
+            )
+            if official:
+                return official
+
+    for jur_id in jur_chain:
+        nodal = db.scalar(
+            select(User).where(
+                User.role == UserRole.OFFICIAL,
+                User.is_active.is_(True),
+                User.authority_id.is_(None),
+                User.jurisdiction_id == jur_id,
+            )
+        )
+        if nodal:
+            return nodal
+
+    if complaint.authority_id:
+        return db.scalar(
+            select(User).where(
+                User.role == UserRole.OFFICIAL,
+                User.is_active.is_(True),
+                User.authority_id == complaint.authority_id,
+            )
+        )
+
+    return None
+
+
+def attach_routing_and_official(
+    db: Session,
+    complaint: Complaint,
+) -> RoutingResponse | None:
+    """Resolve jurisdiction, authority, channel, and accountable official onto complaint."""
+    matched_jur = resolve_jurisdiction_for_complaint(
+        db=db,
+        ward=complaint.location_ward,
+        address=complaint.location_address,
+    )
+    if matched_jur is not None:
+        complaint.jurisdiction_id = matched_jur.id
+
+    result: RoutingResponse | None = None
+    if complaint.category:
+        routing_req = RoutingRequest(
+            category=complaint.category,
+            state="Rajasthan",
+            district="Jaipur",
+            ward=complaint.location_ward,
+            address=complaint.location_address,
+        )
+        result = resolve_authority(db, routing_req)
+        if result.status == RoutingStatus.RESOLVED and result.authority:
+            complaint.authority_id = result.authority.id
+            if result.channel:
+                complaint.channel_id = result.channel.id
+
+    if complaint.assigned_official_id is None:
+        official = find_accountable_official_for_complaint(db, complaint)
+        if official is not None:
+            complaint.assigned_official_id = official.id
+
+    return result
+
+
 def resolve_and_attach_to_complaint(
     db: Session,
     user: User,
@@ -207,25 +376,14 @@ def resolve_and_attach_to_complaint(
             detail="Complaint must have a category set before authority can be resolved",
         )
 
-    routing_req = RoutingRequest(
-        category=complaint.category,
-        state="Rajasthan",
-        district="Jaipur",
-        ward=complaint.location_ward,
-        address=complaint.location_address,
-    )
+    result = attach_routing_and_official(db, complaint)
 
-    result = resolve_authority(db, routing_req)
-
-    if result.status != RoutingStatus.RESOLVED or not result.authority:
+    if not result or result.status != RoutingStatus.RESOLVED or not result.authority:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=result.reason or "Could not resolve authority for this complaint",
+            detail=(result.reason if result else None)
+            or "Could not resolve authority for this complaint",
         )
-
-    complaint.authority_id = result.authority.id
-    if result.channel:
-        complaint.channel_id = result.channel.id
 
     db.commit()
     db.refresh(complaint)

@@ -2,6 +2,12 @@
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
+
+from app.modules.assistant.category_schemas import (
+    extract_category_fields,
+    get_required_fields_for_category,
+)
 
 
 @dataclass
@@ -11,6 +17,7 @@ class ExtractedEntities:
     ward: str | None = None
     address: str | None = None
     pole_number: str | None = None
+    category_fields: dict[str, Any] = field(default_factory=dict)
     is_out_of_boundary: bool = False
     language: str = "en"
     missing_fields: list[str] = field(default_factory=list)
@@ -83,6 +90,27 @@ CATEGORY_KEYWORDS: dict[str, list[str]] = {
         "जलभराव",
         "सीवर",
         "नाला",
+    ],
+    "water_supply": [
+        "water supply",
+        "no water",
+        "drinking water",
+        "contaminated water",
+        "dirty water",
+        "water leak",
+        "pipeline",
+        "water issue",
+        "water problem",
+        "low pressure",
+        "jal board",
+        "phed",
+        "paani",
+        "पानी",
+        "पेयजल",
+        "पाइपलाइन",
+        "जलदाय",
+        "गंदा पानी",
+        "नल",
     ],
 }
 
@@ -260,10 +288,15 @@ def analyze_citizen_intent(
         ward = extract_ward(current_message)
         pole_number = extract_pole_number(current_message)
         address = extract_address_and_area(current_message)
+        cat_fields = extract_category_fields(category, current_message)
     else:
         ward = extract_ward(current_message) or existing_ward or extract_ward(all_text)
         pole_number = extract_pole_number(current_message) or extract_pole_number(all_text)
         address = extract_address_and_area(current_message) or existing_address or extract_address_and_area(all_text)
+        cat_fields = extract_category_fields(category, current_message, existing_fields=extract_category_fields(category, all_text))
+
+    if pole_number:
+        cat_fields["pole_number"] = pole_number
 
     # Detect Hindi language
     is_hindi = any(
@@ -375,12 +408,17 @@ def analyze_citizen_intent(
         if not ward:
             missing_fields.append("location_ward")
 
+        for req_key in get_required_fields_for_category(category):
+            if req_key not in ("description", "location_address", "location_ward") and not cat_fields.get(req_key):
+                missing_fields.append(req_key)
+
         return ExtractedEntities(
             intent="grievance_filing",
             category=category,
             ward=ward,
             address=address,
             pole_number=pole_number,
+            category_fields=cat_fields,
             language=lang,
             missing_fields=missing_fields,
         )

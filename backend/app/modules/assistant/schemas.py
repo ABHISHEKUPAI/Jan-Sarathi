@@ -20,6 +20,14 @@ class ChatTurnRequest(BaseModel):
     language: str = Field(default="en", max_length=10)
 
 
+class StructuredFieldItem(BaseModel):
+    """Category-specific structured slot presented to citizen and portal adapter."""
+
+    key: str
+    label: str
+    value: str
+
+
 class ComplaintDraftSummary(BaseModel):
     """Structured summary of a prepared or updated complaint draft."""
 
@@ -36,6 +44,7 @@ class ComplaintDraftSummary(BaseModel):
     expected_resolution_days: int | None = None
     is_complete: bool
     missing_fields: list[str] = []
+    structured_fields: list[StructuredFieldItem] = []
     draft_description: str | None = None
     payload_checksum_sha256: str | None = None
     assigned_officer_tier: str | None = None
