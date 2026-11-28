@@ -5,9 +5,12 @@ import type {
   AreaPriorityOverviewResponse,
   AuthResponse,
   AuthorityInfo,
+  AutoEscalationSweepResponse,
   Case,
   CaseApprovalResponse,
   ChatTurnResponse,
+  CitizenNotificationItem,
+  CitizenNotificationListResponse,
   ComplaintStatus,
   DispatchReceipt,
   GrievanceTrackingResponse,
@@ -134,6 +137,23 @@ export const api = {
       return request<ReminderResponse>(`/complaints/${complaintId}/remind`, {
         method: "POST",
         body: JSON.stringify({ reason }),
+      });
+    },
+  },
+
+  notifications: {
+    list: async (unreadOnly = false): Promise<CitizenNotificationListResponse> => {
+      const qs = unreadOnly ? "?unread_only=true" : "";
+      return request<CitizenNotificationListResponse>(`/notifications${qs}`);
+    },
+    markRead: async (notificationId: string): Promise<CitizenNotificationItem> => {
+      return request<CitizenNotificationItem>(`/notifications/${notificationId}/read`, {
+        method: "POST",
+      });
+    },
+    markAllRead: async (): Promise<{ marked_read: number }> => {
+      return request<{ marked_read: number }>("/notifications/read-all", {
+        method: "POST",
       });
     },
   },
@@ -369,6 +389,19 @@ export const api = {
         method: "PATCH",
         body: JSON.stringify(payload),
       });
+    },
+    runEscalationSweep: async (
+      dryRun = false,
+      complaintId?: string
+    ): Promise<AutoEscalationSweepResponse> => {
+      const qs = new URLSearchParams();
+      if (dryRun) qs.set("dry_run", "true");
+      if (complaintId) qs.set("complaint_id", complaintId);
+      const query = qs.toString();
+      return request<AutoEscalationSweepResponse>(
+        query ? `/admin/escalation/run?${query}` : "/admin/escalation/run",
+        { method: "POST" }
+      );
     },
   },
 };

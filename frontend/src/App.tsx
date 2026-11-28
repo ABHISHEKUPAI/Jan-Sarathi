@@ -8,7 +8,12 @@ import { AuthView } from "./components/AuthView";
 import { AdminAuthView } from "./components/admin/AdminAuthView";
 import { AdminDashboard } from "./components/admin/AdminDashboard";
 import { api } from "./api";
-import type { Case, User, GrievanceTrackingResponse } from "./types/api";
+import type {
+  Case,
+  CitizenNotificationItem,
+  User,
+  GrievanceTrackingResponse,
+} from "./types/api";
 import { ShieldCheck, Loader2 } from "lucide-react";
 
 export function App() {
@@ -25,6 +30,8 @@ export function App() {
 
   // Tracking View State
   const [trackingData, setTrackingData] = useState<GrievanceTrackingResponse | null>(null);
+  const [notifications, setNotifications] = useState<CitizenNotificationItem[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const navigatePortal = (mode: "citizen" | "admin") => {
     const targetPath = mode === "admin" ? "/admin" : "/";
@@ -50,6 +57,7 @@ export function App() {
     } else {
       navigatePortal("citizen");
       loadCases();
+      loadNotifications();
     }
   };
 
@@ -68,6 +76,7 @@ export function App() {
             }
           } else {
             loadCases();
+            loadNotifications();
           }
         })
         .catch(() => {
@@ -91,12 +100,50 @@ export function App() {
     }
   };
 
+  const loadNotifications = async () => {
+    try {
+      const resp = await api.notifications.list();
+      setNotifications(resp.items);
+      setUnreadNotifications(resp.unread_count);
+    } catch (err) {
+      console.error("Failed to load notifications", err);
+    }
+  };
+
+  const handleNotificationClick = async (item: CitizenNotificationItem) => {
+    if (!item.is_read) {
+      try {
+        await api.notifications.markRead(item.id);
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === item.id ? { ...n, is_read: true } : n))
+        );
+        setUnreadNotifications((prev) => Math.max(0, prev - 1));
+      } catch (err) {
+        console.error("Failed to mark notification read", err);
+      }
+    }
+    setSelectedCaseId(item.case_id);
+    await handleOpenTracking(item.complaint_id);
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await api.notifications.markAllRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+      setUnreadNotifications(0);
+    } catch (err) {
+      console.error("Failed to mark all notifications read", err);
+    }
+  };
+
   const handleLogout = () => {
     api.auth.logout();
     setUser(null);
     setCases([]);
     setSelectedCaseId(null);
     setTrackingData(null);
+    setNotifications([]);
+    setUnreadNotifications(0);
     setIsMobileSidebarOpen(false);
   };
 
@@ -160,6 +207,10 @@ export function App() {
         onSwitchPortal={() =>
           navigatePortal(isAdminRoute ? "citizen" : "admin")
         }
+        notifications={notifications}
+        unreadCount={unreadNotifications}
+        onNotificationClick={handleNotificationClick}
+        onMarkAllRead={handleMarkAllRead}
       />
 
       {!user ? (

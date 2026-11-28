@@ -11,12 +11,14 @@ import {
   Search,
   ShieldAlert,
   Users,
+  Zap,
 } from "lucide-react";
 import { api } from "../../api";
 import type {
   AdminComplaintItem,
   AreaPriorityOverviewResponse,
   AuthorityInfo,
+  AutoEscalationSweepResponse,
   ComplaintStatus,
   OfficialAccountResponse,
   OfficialNoticeItem,
@@ -73,6 +75,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
   );
   const [isOfficialsModalOpen, setIsOfficialsModalOpen] = useState(false);
   const [watchlistRefreshSignal, setWatchlistRefreshSignal] = useState(0);
+  const [runningSweep, setRunningSweep] = useState(false);
+  const [sweepBanner, setSweepBanner] = useState<AutoEscalationSweepResponse | null>(
+    null
+  );
 
   // Notice response state for regular officials
   const [respondingNoticeId, setRespondingNoticeId] = useState<string | null>(
@@ -194,6 +200,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
 
   const metrics = areaOverview?.overview;
 
+  const handleRunEscalationSweep = async () => {
+    setRunningSweep(true);
+    setError(null);
+    try {
+      const res = await api.admin.runEscalationSweep(false);
+      setSweepBanner(res);
+      await Promise.all([loadMetadata(), loadPriorityAndQueue()]);
+      setWatchlistRefreshSignal((s) => s + 1);
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Failed to execute SLA escalation sweep"
+      );
+    } finally {
+      setRunningSweep(false);
+    }
+  };
+
   return (
     <div className="flex-1 bg-slate-50 overflow-y-auto">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 space-y-5">
@@ -248,6 +271,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
             {isMainAuthority && (
               <button
                 type="button"
+                onClick={handleRunEscalationSweep}
+                disabled={runningSweep}
+                className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-amber-900 cursor-pointer shadow-2xs disabled:opacity-50"
+              >
+                {runningSweep ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Zap className="w-3.5 h-3.5 text-amber-600" />
+                )}
+                <span>Run SLA Escalation Check</span>
+              </button>
+            )}
+
+            {isMainAuthority && (
+              <button
+                type="button"
                 onClick={() => setIsOfficialsModalOpen(true)}
                 className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shadow-2xs"
               >
@@ -272,6 +311,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
             </button>
           </div>
         </div>
+
+        {/* SLA Auto-Escalation Sweep Result Banner */}
+        {sweepBanner && (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-center justify-between gap-3 text-xs text-amber-950">
+            <div className="flex items-center space-x-2.5">
+              <Zap className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                <strong>SLA Watchdog Sweep Completed:</strong> Scanned{" "}
+                <strong>{sweepBanner.scanned_count}</strong> active complaint(s), auto-escalated &amp; refiled{" "}
+                <strong>{sweepBanner.escalated_count}</strong> stalled case(s) to Rajasthan Sampark 181
+                {sweepBanner.accountability_notices_issued > 0 &&
+                  ` (issued ${sweepBanner.accountability_notices_issued} Tier-2 Escalation Directive notice(s))`}
+                .
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSweepBanner(null)}
+              className="text-[11px] font-semibold text-amber-800 hover:underline cursor-pointer shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         {/* Open Show-Cause / Accountability Notice Banner for Officials */}
         {!isMainAuthority && openNotices.length > 0 && (
@@ -634,6 +697,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                                 <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold inline-flex items-center">
                                   <BellRing className="w-2.5 h-2.5 mr-0.5" />
                                   {item.reminder_count}× 181
+                                </span>
+                              )}
+                              {item.auto_escalated && (
+                                <span
+                                  title={
+                                    item.refiled_grievance_id
+                                      ? `Auto-Refiled Docket: ${item.refiled_grievance_id}`
+                                      : "Auto-Escalated by SLA Watchdog"
+                                  }
+                                  className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold inline-flex items-center"
+                                >
+                                  <Zap className="w-2.5 h-2.5 mr-0.5" />
+                                  Auto-Refiled ×{item.auto_refiled_count || 1}
                                 </span>
                               )}
                               {item.repeat_area_count >= 2 && (

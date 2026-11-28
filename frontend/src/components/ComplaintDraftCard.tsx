@@ -28,8 +28,17 @@ export const ComplaintDraftCard: React.FC<ComplaintDraftCardProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [showFullDraft, setShowFullDraft] = useState(false);
 
+  const isSubmittedOrLater = [
+    "submitted",
+    "acknowledged",
+    "in_progress",
+    "resolved",
+    "closed",
+    "rejected",
+  ].includes(draft.status);
+
   const handleAction = async () => {
-    if (draft.status === "submitted") {
+    if (isSubmittedOrLater) {
       onOpenTracking(draft.id);
       return;
     }
@@ -43,6 +52,22 @@ export const ComplaintDraftCard: React.FC<ComplaintDraftCardProps> = ({
 
   const getStatusBadge = () => {
     switch (draft.status) {
+      case "resolved":
+      case "closed":
+        return (
+          <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 inline-flex items-center">
+            <CheckCircle2 className="w-3 h-3 mr-1" />
+            {draft.status === "resolved" ? "Resolved" : "Closed"}
+          </span>
+        );
+      case "acknowledged":
+      case "in_progress":
+        return (
+          <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 inline-flex items-center">
+            <Clock className="w-3 h-3 mr-1" />
+            {draft.status === "acknowledged" ? "Acknowledged" : "In Progress"}
+          </span>
+        );
       case "submitted":
         return (
           <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 inline-flex items-center">
@@ -121,6 +146,19 @@ export const ComplaintDraftCard: React.FC<ComplaintDraftCardProps> = ({
               : "As per Citizen Charter"}
           </span>
         </div>
+
+        {/* Category-Specific Dynamic Fields */}
+        {draft.structured_fields &&
+          draft.structured_fields.map((field) => (
+            <div key={field.key}>
+              <span className="text-[11px] text-slate-500 font-medium block">
+                {field.label}
+              </span>
+              <span className="font-semibold text-slate-900 text-xs">
+                {field.value}
+              </span>
+            </div>
+          ))}
       </div>
 
       {/* Formulated Formal Petition Text */}
@@ -163,12 +201,12 @@ export const ComplaintDraftCard: React.FC<ComplaintDraftCardProps> = ({
       {/* Action Footer */}
       <div className="p-3.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <p className="text-[11px] text-slate-500 max-w-sm">
-          {draft.status === "submitted"
-            ? "Your grievance is officially registered. Use tracking to monitor progress."
+          {isSubmittedOrLater
+            ? "Your grievance is officially registered. Use tracking to monitor live SLA status & auto-escalations."
             : "Please review the petition above. Click Approve to seal with SHA-256 consent and submit to portal."}
         </p>
 
-        {draft.status === "submitted" ? (
+        {isSubmittedOrLater ? (
           <button
             onClick={() => onOpenTracking(draft.id)}
             className="flex items-center justify-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2 rounded-md shadow-2xs transition-colors cursor-pointer shrink-0"

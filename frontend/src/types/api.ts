@@ -54,6 +54,12 @@ export interface SourceCitation {
   authority_name?: string;
 }
 
+export interface StructuredFieldItem {
+  key: string;
+  label: string;
+  value: string;
+}
+
 export interface ComplaintDraftSummary {
   id: string;
   case_id: string;
@@ -66,6 +72,7 @@ export interface ComplaintDraftSummary {
   expected_resolution_days?: number;
   is_complete: boolean;
   missing_fields: string[];
+  structured_fields?: StructuredFieldItem[];
   draft_description?: string;
   payload_checksum_sha256?: string;
   assigned_officer_tier?: string;
@@ -118,7 +125,56 @@ export interface GrievanceTrackingResponse {
   escalation_level: number;
   reminder_count: number;
   assigned_officer_tier?: string;
+  auto_escalated?: boolean;
+  auto_refiled_count?: number;
+  refiled_grievance_id?: string | null;
+  last_auto_escalation_at?: string | null;
+  next_auto_escalation_at?: string | null;
+  auto_escalation_eligible_now?: boolean;
+  auto_escalation_reason?: string | null;
   timeline: TimelineEvent[];
+}
+
+export interface CitizenNotificationItem {
+  id: string;
+  complaint_id: string;
+  case_id: string;
+  notification_type: string;
+  title: string;
+  message: string;
+  refiled_grievance_id?: string | null;
+  escalation_level: number;
+  is_read: boolean;
+  read_at?: string | null;
+  created_at: string;
+}
+
+export interface CitizenNotificationListResponse {
+  unread_count: number;
+  items: CitizenNotificationItem[];
+}
+
+export interface AutoEscalationActionItem {
+  complaint_id: string;
+  external_grievance_id?: string | null;
+  refiled_grievance_id?: string | null;
+  previous_level: number;
+  new_level: number;
+  previous_officer_tier: string;
+  new_officer_tier: string;
+  trigger_code: string;
+  trigger_reason: string;
+  accountability_notice_issued: boolean;
+}
+
+export interface AutoEscalationSweepResponse {
+  ran_at: string;
+  dry_run: boolean;
+  scanned_count: number;
+  eligible_count: number;
+  escalated_count: number;
+  accountability_notices_issued: number;
+  actions: AutoEscalationActionItem[];
 }
 
 export interface DispatchReceipt {
@@ -172,8 +228,10 @@ export interface VoiceTurnResponse {
   requires_approval: boolean;
   draft_description?: string | null;
   approval_hash?: string | null;
+  speech_lang_tag?: string;
   expected_days?: number | null;
   assigned_officer_tier?: string | null;
+  structured_fields?: StructuredFieldItem[];
 }
 
 export interface VoiceTranscriptionResponse {
@@ -224,6 +282,10 @@ export interface AdminComplaintItem {
   escalation_level: number;
   reminder_count: number;
   reopened_count: number;
+  auto_escalated?: boolean;
+  auto_refiled_count?: number;
+  refiled_grievance_id?: string | null;
+  next_auto_escalation_at?: string | null;
   has_evidence: boolean;
   evidence_verified: boolean;
   evidence_confidence?: number | null;
