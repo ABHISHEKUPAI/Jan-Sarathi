@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -62,6 +63,7 @@ class ComplaintResponse(BaseModel):
     language_code: str
     location_address: str | None
     location_ward: str | None
+    structured_payload: dict[str, Any] | None = None
     authority_id: UUID | None = None
     channel_id: UUID | None = None
     jurisdiction_id: UUID | None = None

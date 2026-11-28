@@ -79,6 +79,7 @@ async def voice_turn_endpoint(
             requires_approval=False,
             draft_description=None,
             approval_hash=None,
+            speech_lang_tag="hi-IN",
         )
 
     # Dispatch to LangGraph multi-agent pipeline
@@ -90,6 +91,9 @@ async def voice_turn_endpoint(
         citizen_approved=False,
     )
 
+    lang_code = transcription.language or "hi"
+    speech_tag = "hi-IN" if str(lang_code).lower().startswith("hi") else "en-IN"
+
     return VoiceTurnResponse(
         audio_transcript=transcription.transcript,
         detected_language=transcription.language,
@@ -100,4 +104,8 @@ async def voice_turn_endpoint(
         requires_approval=agent_result.get("requires_approval", False),
         draft_description=agent_result.get("draft_description"),
         approval_hash=agent_result.get("approval_hash"),
+        speech_lang_tag=speech_tag,
+        expected_days=agent_result.get("expected_days"),
+        assigned_officer_tier=agent_result.get("assigned_officer_tier"),
+        structured_fields=agent_result.get("structured_fields", []),
     )

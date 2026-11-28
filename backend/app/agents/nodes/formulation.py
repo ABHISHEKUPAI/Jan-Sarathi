@@ -2,7 +2,12 @@
 
 import hashlib
 import json
+
 from app.agents.state import JanSarathiGraphState
+from app.modules.assistant.category_schemas import (
+    build_structured_display_fields,
+    format_category_specific_details,
+)
 from app.modules.jurisdiction.seed_data import PILOT_CATEGORIES
 
 
@@ -41,6 +46,10 @@ def formulation_node(state: JanSarathiGraphState) -> dict:
             else PILOT_CATEGORIES[category].name_en
         )
 
+    structured_fields = build_structured_display_fields(category, entities, lang=lang)
+    specific_block = format_category_specific_details(category, entities, lang=lang)
+    specific_line = f"\n\n{specific_block}" if specific_block else ""
+
     # Construct formal legal draft grounded in Rajasthan Public Services Guarantee Act 2011
     if lang == "hi":
         draft_subject = f"शिकायत: {category_display} - वार्ड: {ward}, {address}"
@@ -48,7 +57,7 @@ def formulation_node(state: JanSarathiGraphState) -> dict:
             f"सेवा में, {officer}, {auth_name}।\n\n"
             f"विषय: {category_display} के संबंध में त्वरित कार्रवाई बाबत।\n\n"
             f"महोदय, राजस्थान लोक सेवा गारंटी अधिनियम 2011 की धारा 4 के प्रावधानों के तहत यह शिकायत दर्ज की जा रही है। "
-            f"स्थान: {address} (वार्ड सं. {ward}) पर उक्त समस्या विद्यमान है। "
+            f"स्थान: {address} (वार्ड सं. {ward}) पर उक्त समस्या विद्यमान है।{specific_line} "
             f"नागरिक अधिकार पत्र एवं राज्य गारंटी के अनुसार निर्धारित समय-सीमा {expected_days} कार्य दिवस है। "
             f"अधिनियम के तहत निर्धारित अवधि में निराकरण न होने पर यह मामला प्रथम अपीलीय अधिकारी ({first_appellate}) के समक्ष स्वतः अपील हेतु पात्र होगा।\n\n"
             f"हेल्पलाइन / नियंत्रण कक्ष: {helpline}।"
@@ -69,7 +78,7 @@ def formulation_node(state: JanSarathiGraphState) -> dict:
             f"To: {officer}, {auth_name}.\n\n"
             f"Subject: Urgent Redressal of {category_display}.\n\n"
             f"Sir/Madam, Under Section 4 of the Rajasthan Guaranteed Delivery of Public Services Act 2011, "
-            f"this complaint is formally submitted regarding {category_display} at location: {address} (Ward: {ward}). "
+            f"this complaint is formally submitted regarding {category_display} at location: {address} (Ward: {ward}).{specific_line} "
             f"As per the official Citizen Charter, the statutory resolution SLA is {expected_days} working days. "
             f"Failure to resolve within the stipulated period shall be subject to statutory escalation to the designated "
             f"First Appellate Authority: {first_appellate}.\n\n"
@@ -95,6 +104,7 @@ def formulation_node(state: JanSarathiGraphState) -> dict:
         "first_appellate": first_appellate,
         "subject": draft_subject,
         "description": draft_description,
+        "structured_fields": structured_fields,
     }
     canonical_json = json.dumps(payload_dict, sort_keys=True)
     checksum = hashlib.sha256(canonical_json.encode("utf-8")).hexdigest()
@@ -102,6 +112,7 @@ def formulation_node(state: JanSarathiGraphState) -> dict:
     return {
         "draft_subject": draft_subject,
         "draft_description": draft_description,
+        "structured_fields": structured_fields,
         "payload_checksum_sha256": checksum,
         "reply_message": reply,
         "next_step": "human_approval_gate",

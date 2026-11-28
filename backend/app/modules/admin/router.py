@@ -30,6 +30,11 @@ from app.modules.auth.dependencies import require_authority_admin, require_offic
 from app.modules.auth.models import User, UserRole
 from app.modules.auth.schemas import TokenResponse, UserLogin
 from app.modules.complaints.models import ComplaintStatus, NoticeStatus
+from app.modules.dispatch.escalation import run_auto_escalation_sweep
+from app.modules.dispatch.schemas import (
+    AutoEscalationActionSchema,
+    AutoEscalationSweepResponse,
+)
 
 router = APIRouter(
     prefix="/admin",
@@ -398,4 +403,47 @@ def update_official(
         actor=current_admin,
         user_id=user_id,
         payload=payload,
+    )
+
+
+@router.post(
+    "/escalation/run",
+    response_model=AutoEscalationSweepResponse,
+    summary="Run automated SLA breach evaluation, appellate escalation & 181 auto-refiling sweep",
+)
+def trigger_auto_escalation_sweep(
+    dry_run: bool = Query(default=False),
+    complaint_id: UUID | None = Query(default=None),
+    current_admin: User = Depends(require_authority_admin),
+    db: Session = Depends(get_db),
+) -> AutoEscalationSweepResponse:
+    """Scan active submitted complaints for SLA expiry or prolonged inaction and auto-refile via 181."""
+    del current_admin
+    result = run_auto_escalation_sweep(
+        db=db,
+        complaint_id=complaint_id,
+        dry_run=dry_run,
+    )
+    return AutoEscalationSweepResponse(
+        ran_at=result.ran_at,
+        dry_run=result.dry_run,
+        scanned_count=result.scanned_count,
+        eligible_count=result.eligible_count,
+        escalated_count=result.escalated_count,
+        accountability_notices_issued=result.accountability_notices_issued,
+        actions=[
+            AutoEscalationActionSchema(
+                complaint_id=a.complaint_id,
+                external_grievance_id=a.external_grievance_id,
+                refiled_grievance_id=a.refiled_grievance_id,
+                previous_level=a.previous_level,
+                new_level=a.new_level,
+                previous_officer_tier=a.previous_officer_tier,
+                new_officer_tier=a.new_officer_tier,
+                trigger_code=a.trigger_code,
+                trigger_reason=a.trigger_reason,
+                accountability_notice_issued=a.accountability_notice_issued,
+            )
+            for a in result.actions
+        ],
     )

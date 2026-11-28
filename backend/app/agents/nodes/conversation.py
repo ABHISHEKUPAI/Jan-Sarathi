@@ -1,6 +1,7 @@
 """Dynamic Questioning & Conversation Agent Node."""
 
 from app.agents.state import JanSarathiGraphState
+from app.modules.assistant.category_schemas import get_field_prompt
 from app.modules.jurisdiction.seed_data import PILOT_CATEGORIES
 
 PROMPTS_HI = {
@@ -85,12 +86,7 @@ def conversation_agent_node(state: JanSarathiGraphState) -> dict:
         )
     else:
         first_missing = missing[0]
-        question = prompts.get(
-            first_missing,
-            "कृपया आगे की प्रक्रिया के लिए आवश्यक जानकारी साझा करें।"
-            if lang == "hi"
-            else "Please provide the required details to proceed.",
-        )
+        question = get_field_prompt(category=category, field_key=first_missing, lang=lang)
 
     return {
         "reply_message": question,

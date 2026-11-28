@@ -188,6 +188,10 @@ def _to_admin_item(
         escalation_level=complaint.escalation_level,
         reminder_count=complaint.reminder_count,
         reopened_count=complaint.reopened_count,
+        auto_escalated=complaint.auto_escalated,
+        auto_refiled_count=complaint.auto_refiled_count,
+        refiled_grievance_id=complaint.refiled_grievance_id,
+        next_auto_escalation_at=complaint.next_auto_escalation_at,
         has_evidence=complaint.has_evidence,
         evidence_verified=complaint.evidence_verified,
         evidence_confidence=complaint.evidence_confidence,
@@ -550,6 +554,8 @@ def update_complaint_status(
         ComplaintStatus.RESOLVED,
     ):
         complaint.acknowledged_at = now
+        if new_status in (ComplaintStatus.ACKNOWLEDGED, ComplaintStatus.IN_PROGRESS):
+            complaint.next_auto_escalation_at = complaint.expected_completion_date
 
     if complaint.assigned_official_id is None and actor.role == UserRole.OFFICIAL:
         complaint.assigned_official_id = actor.id
@@ -558,11 +564,16 @@ def update_complaint_status(
     if new_status == ComplaintStatus.RESOLVED:
         complaint.resolved_at = now
         complaint.resolution_notes = payload.notes
+        complaint.next_auto_escalation_at = None
+    elif new_status == ComplaintStatus.CLOSED:
+        complaint.next_auto_escalation_at = None
     elif new_status == ComplaintStatus.REJECTED:
         complaint.resolution_notes = payload.notes
+        complaint.next_auto_escalation_at = None
     elif is_reopen:
         complaint.reopened_count += 1
         complaint.resolved_at = None
+        complaint.next_auto_escalation_at = complaint.expected_completion_date
 
     actor_label = f"{actor.full_name} ({actor.designation or actor.role.value})"
     event_type = "reopened" if is_reopen else new_status.value

@@ -57,6 +57,7 @@ class JanSarathiGraphState(TypedDict, total=False):
     # Complaint Formulation & Cryptographic Consent
     draft_subject: str | None
     draft_description: str | None
+    structured_fields: list[dict[str, str]]
     payload_checksum_sha256: str | None
     citizen_approved: bool
 

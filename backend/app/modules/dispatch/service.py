@@ -1,18 +1,28 @@
 """Service layer for complaint submission dispatch, tracking, and 181 reminders."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import HTTPException, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.modules.auth.models import User
-from app.modules.complaints.models import Complaint, ComplaintEvent, ComplaintStatus
+from app.modules.complaints.models import (
+    CitizenNotification,
+    Complaint,
+    ComplaintEvent,
+    ComplaintStatus,
+)
 from app.modules.dispatch.adapters import (
     get_adapter_for_complaint,
     get_officer_tier,
 )
+from app.modules.dispatch.escalation import evaluate_escalation_candidate
 from app.modules.dispatch.schemas import (
+    CitizenNotificationItem,
+    CitizenNotificationListResponse,
     DispatchReceipt,
     GrievanceTrackingResponse,
     ReminderRequest,
@@ -76,6 +86,14 @@ def submit_complaint(
     complaint.assigned_officer_tier = receipt.assigned_officer_tier
     complaint.escalation_level = 0
     complaint.reminder_count = 0
+    complaint.auto_escalated = False
+    complaint.auto_refiled_count = 0
+    unack_deadline = receipt.submitted_at + timedelta(
+        hours=settings.escalation_unacknowledged_hours
+    )
+    complaint.next_auto_escalation_at = min(
+        receipt.expected_completion_date, unack_deadline
+    )
     if complaint.assigned_official_id and not complaint.assigned_at:
         complaint.assigned_at = receipt.submitted_at
 
@@ -157,7 +175,9 @@ def track_complaint(
 
     persisted_events = list(complaint.events) if hasattr(complaint, "events") else []
     has_submitted_event = any(e.event_type == "submitted" for e in persisted_events)
-    has_escalated_event = any(e.event_type == "escalated" for e in persisted_events)
+    has_escalated_event = any(
+        e.event_type in ("escalated", "auto_escalated") for e in persisted_events
+    )
 
     if complaint.submitted_at and complaint.external_grievance_id and not has_submitted_event:
         timeline.append(
@@ -192,6 +212,8 @@ def track_complaint(
             )
         )
 
+    esc_eval = evaluate_escalation_candidate(complaint, now=now)
+
     return GrievanceTrackingResponse(
         complaint_id=complaint.id,
         case_id=complaint.case_id,
@@ -216,6 +238,13 @@ def track_complaint(
         escalation_level=complaint.escalation_level,
         reminder_count=complaint.reminder_count,
         assigned_officer_tier=complaint.assigned_officer_tier,
+        auto_escalated=complaint.auto_escalated,
+        auto_refiled_count=complaint.auto_refiled_count,
+        refiled_grievance_id=complaint.refiled_grievance_id,
+        last_auto_escalation_at=complaint.last_auto_escalation_at,
+        next_auto_escalation_at=complaint.next_auto_escalation_at,
+        auto_escalation_eligible_now=esc_eval.eligible,
+        auto_escalation_reason=esc_eval.trigger_reason,
         timeline=timeline,
     )
 
@@ -257,6 +286,11 @@ def remind_and_escalate_complaint(
 
     now = datetime.now(UTC)
     complaint.escalated_at = now
+    complaint.next_auto_escalation_at = (
+        now + timedelta(hours=settings.escalation_tier2_cooldown_hours)
+        if complaint.escalation_level < 2
+        else None
+    )
 
     reason_text = f" Reason: '{payload.reason}'." if payload.reason else ""
 
@@ -291,3 +325,75 @@ def remind_and_escalate_complaint(
             f"Grievance ID {complaint.external_grievance_id} has been escalated from {previous_tier} to {new_tier}."
         ),
     )
+
+
+def list_citizen_notifications(
+    db: Session,
+    user: User,
+    unread_only: bool = False,
+    limit: int = 30,
+) -> CitizenNotificationListResponse:
+    """List automated escalation & lifecycle alerts belonging to the authenticated citizen."""
+    unread_count = db.scalar(
+        select(func.count(CitizenNotification.id)).where(
+            CitizenNotification.user_id == user.id,
+            CitizenNotification.is_read.is_(False),
+        )
+    ) or 0
+
+    stmt = (
+        select(CitizenNotification)
+        .where(CitizenNotification.user_id == user.id)
+        .order_by(CitizenNotification.created_at.desc())
+        .limit(limit)
+    )
+    if unread_only:
+        stmt = stmt.where(CitizenNotification.is_read.is_(False))
+
+    items = list(db.scalars(stmt).all())
+    return CitizenNotificationListResponse(
+        unread_count=int(unread_count),
+        items=[CitizenNotificationItem.model_validate(item) for item in items],
+    )
+
+
+def mark_notification_read(
+    db: Session,
+    user: User,
+    notification_id: UUID,
+) -> CitizenNotificationItem:
+    """Mark a single citizen notification as read."""
+    notif = db.get(CitizenNotification, notification_id)
+    if notif is None or notif.user_id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Notification not found",
+        )
+
+    if not notif.is_read:
+        notif.is_read = True
+        notif.read_at = datetime.now(UTC)
+        db.commit()
+        db.refresh(notif)
+
+    return CitizenNotificationItem.model_validate(notif)
+
+
+def mark_all_notifications_read(db: Session, user: User) -> int:
+    """Mark all unread notifications for the citizen as read and return count updated."""
+    unread = list(
+        db.scalars(
+            select(CitizenNotification).where(
+                CitizenNotification.user_id == user.id,
+                CitizenNotification.is_read.is_(False),
+            )
+        ).all()
+    )
+    now = datetime.now(UTC)
+    for notif in unread:
+        notif.is_read = True
+        notif.read_at = now
+
+    if unread:
+        db.commit()
+    return len(unread)

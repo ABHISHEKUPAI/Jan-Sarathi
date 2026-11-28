@@ -51,11 +51,14 @@ def gov_intelligence_node(state: JanSarathiGraphState) -> dict:
             ]
         )
 
-    authority_name = (
-        "Jaipur Municipal Corporation (Heritage)"
-        if is_heritage
-        else "Jaipur Municipal Corporation (Greater)"
-    )
+    if category == "water_supply":
+        authority_name = "Public Health Engineering Department (PHED / Jaipur Jal Board)"
+    else:
+        authority_name = (
+            "Jaipur Municipal Corporation (Heritage)"
+            if is_heritage
+            else "Jaipur Municipal Corporation (Greater)"
+        )
     channel_name = "Jaipur Samadhan Portal (samadhan.jaipurmc.org)"
 
     # Resolve expected SLA working days
@@ -73,6 +76,7 @@ def gov_intelligence_node(state: JanSarathiGraphState) -> dict:
         "sanitation_garbage": "0141-2741424 / Dial 181",
         "road_defects": "0141-2742823 / Dial 181",
         "drainage_waterlogging": "0141-2742823 / Dial 181",
+        "water_supply": "0141-2222585 / Dial 181",
     }
     control_room = helplines.get(category or "", "Dial 181 (Rajasthan Sampark)")
 

@@ -57,6 +57,16 @@ def sync_complaint_from_agent_state(
     elif cat_changed:
         complaint.location_ward = None
 
+    domain_slots = {
+        k: v
+        for k, v in entities.items()
+        if k not in ("address", "ward", "gps_lat", "gps_lon") and v is not None
+    }
+    if domain_slots:
+        complaint.structured_payload = domain_slots
+    elif cat_changed:
+        complaint.structured_payload = None
+
     if state_dict.get("has_evidence"):
         complaint.has_evidence = True
         complaint.evidence_verified = bool(state_dict.get("defect_verified", False))
@@ -168,6 +178,8 @@ def execute_agentic_case_turn(
 
     extracted_entities = {}
     if existing_complaint:
+        if existing_complaint.structured_payload:
+            extracted_entities.update(existing_complaint.structured_payload)
         if existing_complaint.location_address:
             extracted_entities["address"] = existing_complaint.location_address
         if existing_complaint.location_ward:
@@ -216,6 +228,7 @@ def execute_agentic_case_turn(
             and not final_state.get("external_grievance_id")
         ),
         "draft_description": final_state.get("draft_description"),
+        "structured_fields": final_state.get("structured_fields", []),
         "approval_hash": final_state.get("payload_checksum_sha256"),
         "external_grievance_id": final_state.get("external_grievance_id"),
         "assigned_officer_tier": final_state.get("assigned_officer_tier"),

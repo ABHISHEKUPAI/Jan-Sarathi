@@ -50,6 +50,10 @@ class AdminComplaintItem(BaseModel):
     escalation_level: int = 0
     reminder_count: int = 0
     reopened_count: int = 0
+    auto_escalated: bool = False
+    auto_refiled_count: int = 0
+    refiled_grievance_id: str | None = None
+    next_auto_escalation_at: datetime | None = None
     has_evidence: bool = False
     evidence_verified: bool = False
     evidence_confidence: float | None = None
