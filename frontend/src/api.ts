@@ -160,18 +160,37 @@ export const api = {
 
   voice: {
     transcribe: async (audioBlob: Blob, language?: string): Promise<VoiceTranscriptionResponse> => {
+      const ext = audioBlob.type.includes("mp4")
+        ? "mp4"
+        : audioBlob.type.includes("ogg")
+        ? "ogg"
+        : audioBlob.type.includes("wav")
+        ? "wav"
+        : "webm";
       const formData = new FormData();
-      formData.append("audio_file", audioBlob, "recording.webm");
+      formData.append("audio_file", audioBlob, `recording.${ext}`);
       const url = language ? `/voice/transcribe?language=${encodeURIComponent(language)}` : "/voice/transcribe";
       return request<VoiceTranscriptionResponse>(url, {
         method: "POST",
         body: formData,
       });
     },
-    voiceTurn: async (caseId: string, audioBlob: Blob): Promise<VoiceTurnResponse> => {
+    voiceTurn: async (
+      caseId: string,
+      audioBlob: Blob,
+      language?: string
+    ): Promise<VoiceTurnResponse> => {
+      const ext = audioBlob.type.includes("mp4")
+        ? "mp4"
+        : audioBlob.type.includes("ogg")
+        ? "ogg"
+        : audioBlob.type.includes("wav")
+        ? "wav"
+        : "webm";
       const formData = new FormData();
-      formData.append("audio_file", audioBlob, "voice-input.webm");
-      return request<VoiceTurnResponse>(`/cases/${caseId}/voice-turn`, {
+      formData.append("audio_file", audioBlob, `voice-input.${ext}`);
+      const qs = language ? `?language=${encodeURIComponent(language)}` : "";
+      return request<VoiceTurnResponse>(`/cases/${caseId}/voice-turn${qs}`, {
         method: "POST",
         body: formData,
       });

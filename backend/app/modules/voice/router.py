@@ -48,6 +48,10 @@ async def transcribe_audio_endpoint(
 async def voice_turn_endpoint(
     case_id: UUID,
     audio_file: UploadFile = File(..., description="Audio recording of citizen grievance"),
+    language: str | None = Query(
+        None,
+        description="Optional language hint ('hi' for Hindi Devanagari; omit or 'auto' for bilingual EN/HI)",
+    ),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> VoiceTurnResponse:
@@ -66,7 +70,11 @@ async def voice_turn_endpoint(
         )
 
     filename = audio_file.filename or "speech.wav"
-    transcription = transcribe_audio_file(file_bytes=contents, filename=filename)
+    transcription = transcribe_audio_file(
+        file_bytes=contents,
+        filename=filename,
+        language=language,
+    )
 
     if transcription.is_silent or not transcription.transcript.strip():
         return VoiceTurnResponse(
