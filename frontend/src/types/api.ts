@@ -92,6 +92,7 @@ export interface CaseApprovalResponse {
 export interface ChatTurnResponse {
   reply: string;
   intent: "informational" | "grievance_filing" | "clarification" | "unsupported" | "already_approved";
+  next_step?: string | null;
   citations: SourceCitation[];
   complaint_draft?: ComplaintDraftSummary;
   action_required: "none" | "provide_clarification" | "review_and_approve";
@@ -222,6 +223,7 @@ export interface VoiceTurnResponse {
   audio_transcript: string;
   detected_language: string;
   reply_message: string;
+  next_step?: string | null;
   intent?: string | null;
   category?: string | null;
   missing_fields: string[];

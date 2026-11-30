@@ -104,10 +104,10 @@ export const api = {
     getMessages: async (caseId: string): Promise<Message[]> => {
       return request<Message[]>(`/cases/${caseId}/messages`);
     },
-    chat: async (caseId: string, message: string, language = "en"): Promise<ChatTurnResponse> => {
+    chat: async (caseId: string, message: string, language = "en", offerProof = true): Promise<ChatTurnResponse> => {
       return request<ChatTurnResponse>(`/cases/${caseId}/chat`, {
         method: "POST",
-        body: JSON.stringify({ message, language }),
+        body: JSON.stringify({ message, language, offer_proof: offerProof }),
       });
     },
     approve: async (caseId: string, payloadChecksum: string, notes?: string): Promise<CaseApprovalResponse> => {
@@ -204,8 +204,11 @@ export const api = {
         : "webm";
       const formData = new FormData();
       formData.append("audio_file", audioBlob, `voice-input.${ext}`);
-      const qs = language ? `?language=${encodeURIComponent(language)}` : "";
-      return request<VoiceTurnResponse>(`/cases/${caseId}/voice-turn${qs}`, {
+      const params = new URLSearchParams({ offer_proof: "true" });
+      if (language) {
+        params.set("language", language);
+      }
+      return request<VoiceTurnResponse>(`/cases/${caseId}/voice-turn?${params.toString()}`, {
         method: "POST",
         body: formData,
       });
@@ -238,10 +241,11 @@ export const api = {
   },
 
   vision: {
-    uploadEvidence: async (caseId: string, imageFile: File): Promise<ImageQualityAssessment> => {
+    uploadEvidence: async (caseId: string, imageFile: File, language?: string): Promise<ImageQualityAssessment> => {
       const formData = new FormData();
       formData.append("image_file", imageFile);
-      return request<ImageQualityAssessment>(`/cases/${caseId}/evidence`, {
+      const qs = language ? `?language=${encodeURIComponent(language)}` : "";
+      return request<ImageQualityAssessment>(`/cases/${caseId}/evidence${qs}`, {
         method: "POST",
         body: formData,
       });

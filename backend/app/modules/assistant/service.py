@@ -112,6 +112,7 @@ def process_citizen_turn(
         user=user,
         case_id=case.id,
         user_input=payload.message,
+        offer_proof=payload.offer_proof,
     )
 
     # 4. Check if complaint was created/updated on this case
@@ -228,6 +229,7 @@ def process_citizen_turn(
     return ChatTurnResponse(
         reply=turn_result.get("reply_message", "आपकी शिकायत पर कार्यवाही की जा रही है।"),
         intent=turn_intent,
+        next_step=turn_result.get("next_step"),
         citations=citations_out,
         complaint_draft=draft_summary,
         action_required=action_required,

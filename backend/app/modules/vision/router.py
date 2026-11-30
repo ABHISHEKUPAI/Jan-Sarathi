@@ -68,6 +68,7 @@ async def verify_defect_endpoint(
 async def upload_case_evidence(
     case_id: UUID,
     image_file: UploadFile = File(..., description="Photograph of the civic problem"),
+    language: str | None = Query(None, description="Active conversation language ('en' or 'hi')"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> ImageQualityAssessment:
@@ -91,9 +92,10 @@ async def upload_case_evidence(
     # Pass evidence into LangGraph StateGraph turn to assess quality & extract metadata
     from app.agents.service import execute_agentic_case_turn
 
+    effective_lang = (language or getattr(current_user, "preferred_language", "hi") or "hi").lower()
     turn_input = (
         f"[फ़ोटो साक्ष्य संलग्न]: {image_file.filename}"
-        if getattr(current_user, "preferred_language", "hi") == "hi"
+        if effective_lang.startswith("hi")
         else f"[Photo Evidence Attached]: {image_file.filename}"
     )
     execute_agentic_case_turn(

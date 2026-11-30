@@ -324,3 +324,41 @@ def test_assistant_chat_extra_fields_rejected(
         json={"message": "Hello", "malicious_field": "hacked"},
     )
     assert response.status_code == 422
+
+
+def test_offer_proof_prompts_before_drafting_and_proceeds_on_no(
+    client: TestClient, auth_headers: dict
+):
+    """When offer_proof=True and details are complete, ask for proof (boosting priority) and draft if declined."""
+    case_id = create_test_case(client, auth_headers)
+
+    turn1 = client.post(
+        f"/api/v1/cases/{case_id}/chat",
+        headers=auth_headers,
+        json={
+            "message": "Streetlight not working near Shipra Path in Mansarovar Ward 24.",
+            "language": "en",
+            "offer_proof": True,
+        },
+    )
+    assert turn1.status_code == 200
+    data1 = turn1.json()
+    assert data1["next_step"] == "wait_for_proof"
+    assert "priority" in data1["reply"].lower()
+    assert data1["complaint_draft"] is None or data1["complaint_draft"]["is_complete"] is False
+
+    turn2 = client.post(
+        f"/api/v1/cases/{case_id}/chat",
+        headers=auth_headers,
+        json={
+            "message": "No, proceed without photo",
+            "language": "en",
+            "offer_proof": True,
+        },
+    )
+    assert turn2.status_code == 200
+    data2 = turn2.json()
+    assert data2["next_step"] != "wait_for_proof"
+    assert data2["complaint_draft"] is not None
+    assert data2["complaint_draft"]["is_complete"] is True
+    assert data2["action_required"] == "review_and_approve"

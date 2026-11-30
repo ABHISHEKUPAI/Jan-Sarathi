@@ -38,6 +38,26 @@ def conversation_agent_node(state: JanSarathiGraphState) -> dict:
     prompts = PROMPTS_HI if lang == "hi" else PROMPTS_EN
 
     if not missing:
+        if (
+            state.get("offer_proof")
+            and not state.get("has_evidence")
+            and not state.get("proof_declined")
+        ):
+            proof_prompt = (
+                "हमें आपकी शिकायत के सभी आवश्यक विवरण मिल गए हैं। शिकायत का प्रारूप तैयार करने से पहले, क्या आप समस्या की कोई **फ़ोटो (प्रमाण)** अपलोड करना चाहेंगे? "
+                "प्रमाण अपलोड करने से आपकी शिकायत की **प्राथमिकता (Priority) बढ़ जाती है**। "
+                "यदि आपके पास फ़ोटो नहीं है, तो कृपया **'नहीं'** लिखें या आगे बढ़ें और हम तुरंत शिकायत तैयार कर देंगे।"
+                if lang == "hi"
+                else "We have all the required details. Before drafting your complaint, would you like to upload a **photo as proof** of the issue? "
+                "Attaching proof **increases your complaint's priority** for faster action. "
+                "If not, reply **'No'** (or click **No, Proceed to Draft**) to continue drafting."
+            )
+            return {
+                "proof_prompted": True,
+                "reply_message": proof_prompt,
+                "next_step": "wait_for_proof",
+            }
+
         category_name = category
         if category and category in PILOT_CATEGORIES:
             info = PILOT_CATEGORIES[category]

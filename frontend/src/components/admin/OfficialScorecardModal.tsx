@@ -108,22 +108,22 @@ export const OfficialScorecardModal: React.FC<OfficialScorecardModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-2xs">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
+      <div className="bg-[#12161f] rounded-xl shadow-2xl border border-zinc-800 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-zinc-100">
         {/* Header */}
-        <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div className="px-6 py-4 bg-[#171d28] border-b border-zinc-800 text-zinc-100 flex items-center justify-between">
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-amber-400 font-bold">
+            <p className="text-[10px] uppercase tracking-wider text-amber-300/85 font-semibold">
               Official Accountability Scorecard
             </p>
-            <h3 className="text-base font-bold">
+            <h3 className="text-base font-semibold">
               {data?.accountability.full_name || "Loading..."}
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white rounded-md cursor-pointer"
+            className="p-1.5 text-zinc-400 hover:text-zinc-100 rounded-md cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -131,69 +131,69 @@ export const OfficialScorecardModal: React.FC<OfficialScorecardModalProps> = ({
 
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-lg flex items-start space-x-2">
+            <div className="p-3 bg-rose-950/50 border border-rose-800/60 text-rose-200 text-xs rounded-lg flex items-start space-x-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           {loading || !data ? (
-            <div className="py-12 flex items-center justify-center space-x-2 text-xs text-slate-500">
+            <div className="py-12 flex items-center justify-center space-x-2 text-xs text-zinc-400">
               <Loader2 className="w-4 h-4 animate-spin" />
               <span>Loading official dossier...</span>
             </div>
           ) : (
             <>
               {/* Profile + Status */}
-              <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="p-4 rounded-lg bg-[#161b25] border border-zinc-800 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center space-x-2">
                     <RiskStatusBadge status={data.accountability.risk_status} />
-                    <span className="text-xs font-mono font-bold text-slate-700">
+                    <span className="text-xs font-mono font-semibold text-zinc-300">
                       Risk Score: {data.accountability.inaction_risk_score}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-700 mt-1 font-medium">
+                  <p className="text-xs text-zinc-300 mt-1 font-medium">
                     {data.accountability.designation} •{" "}
                     {data.accountability.authority_name || "All Wings"} •{" "}
                     {data.accountability.jurisdiction_name || "Jaipur"}
                   </p>
                 </div>
-                <div className="text-right text-xs text-slate-600">
+                <div className="text-right text-xs text-zinc-400">
                   <p>
                     Ignored Repeated:{" "}
-                    <strong className="text-rose-700">
+                    <strong className="text-rose-300">
                       {data.accountability.ignored_repeated_complaints_count}
                     </strong>
                   </p>
                   <p>
                     Untouched 24h+:{" "}
-                    <strong>
+                    <strong className="text-zinc-200">
                       {data.accountability.unacknowledged_overdue_count}
                     </strong>{" "}
                     • SLA Breached:{" "}
-                    <strong>{data.accountability.sla_breached_count}</strong>
+                    <strong className="text-zinc-200">{data.accountability.sla_breached_count}</strong>
                   </p>
                 </div>
               </div>
 
               {/* Stalled & Repeated Complaints */}
               <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
                   Stalled &amp; Repeated Complaints Under Official (
                   {data.stalled_and_repeated_complaints.length})
                 </h4>
                 {data.stalled_and_repeated_complaints.length === 0 ? (
-                  <p className="text-xs text-slate-500 p-3 bg-slate-50 rounded-lg border border-slate-100">
+                  <p className="text-xs text-zinc-400 p-3 bg-[#161b25] rounded-lg border border-zinc-800">
                     No stalled or repeated unactioned grievances on this official&apos;s queue.
                   </p>
                 ) : (
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                  <div className="divide-y divide-zinc-800/80 border border-zinc-800 rounded-lg overflow-hidden">
                     {data.stalled_and_repeated_complaints.map((c) => (
                       <div
                         key={c.id}
                         onClick={() => onOpenComplaint(c.id)}
-                        className="p-3 bg-white hover:bg-slate-50 flex items-center justify-between gap-3 cursor-pointer text-xs"
+                        className="p-3 bg-[#141923] hover:bg-[#191f2c] flex items-center justify-between gap-3 cursor-pointer text-xs"
                       >
                         <div>
                           <div className="flex items-center space-x-2">
@@ -201,24 +201,24 @@ export const OfficialScorecardModal: React.FC<OfficialScorecardModalProps> = ({
                               band={c.priority_band}
                               score={c.priority_score}
                             />
-                            <span className="font-mono font-bold text-slate-900">
+                            <span className="font-mono font-semibold text-zinc-100">
                               {c.external_grievance_id}
                             </span>
                             <ComplaintStatusBadge status={c.status} />
                           </div>
-                          <p className="text-slate-700 mt-1 font-medium">
+                          <p className="text-zinc-300 mt-1 font-medium">
                             {formatCategoryLabel(c.category)} • {c.area_name} (
                             {c.zone_name})
                           </p>
                         </div>
                         <div className="text-right shrink-0 text-[11px]">
                           {c.reminder_count > 0 && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded bg-amber-950/60 text-amber-200 border border-amber-800/60 font-semibold">
                               <BellRing className="w-3 h-3 mr-1" />
                               {c.reminder_count}× 181
                             </span>
                           )}
-                          <span className="block text-slate-500 mt-1">
+                          <span className="block text-zinc-400 mt-1">
                             Click to inspect / reassign →
                           </span>
                         </div>
@@ -231,10 +231,10 @@ export const OfficialScorecardModal: React.FC<OfficialScorecardModalProps> = ({
               {/* Issue Show-Cause / Warning Notice */}
               <form
                 onSubmit={handleIssueNotice}
-                className="p-4 rounded-lg border border-rose-200 bg-rose-50/40 space-y-3"
+                className="p-4 rounded-lg border border-rose-900/60 bg-rose-950/20 space-y-3"
               >
-                <h4 className="text-xs font-bold uppercase tracking-wider text-rose-950 flex items-center">
-                  <ShieldAlert className="w-4 h-4 mr-1.5 text-rose-600" />
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-rose-200 flex items-center">
+                  <ShieldAlert className="w-4 h-4 mr-1.5 text-rose-400" />
                   Issue Formal Show-Cause / Accountability Notice
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -243,7 +243,7 @@ export const OfficialScorecardModal: React.FC<OfficialScorecardModalProps> = ({
                     onChange={(e) =>
                       setNoticeType(e.target.value as NoticeType)
                     }
-                    className="text-xs p-2 rounded border border-slate-300 bg-white"
+                    className="text-xs p-2 rounded border border-zinc-700 bg-[#181e29] text-zinc-100"
                   >
                     <option value="show_cause">Show-Cause Notice</option>
                     <option value="warning">Formal Inaction Warning</option>
@@ -258,7 +258,7 @@ export const OfficialScorecardModal: React.FC<OfficialScorecardModalProps> = ({
                   <select
                     value={linkedComplaintId}
                     onChange={(e) => setLinkedComplaintId(e.target.value)}
-                    className="text-xs p-2 rounded border border-slate-300 bg-white"
+                    className="text-xs p-2 rounded border border-zinc-700 bg-[#181e29] text-zinc-100"
                   >
                     <option value="">General Area Watchlist Notice</option>
                     {data.all_open_complaints.map((c) => (
@@ -277,13 +277,13 @@ export const OfficialScorecardModal: React.FC<OfficialScorecardModalProps> = ({
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
                   placeholder="Specify repeated complaint lapses, SLA breach details, and deadline for corrective action..."
-                  className="w-full text-xs p-2.5 rounded border border-slate-300 bg-white"
+                  className="w-full text-xs p-2.5 rounded border border-zinc-700 bg-[#181e29] text-zinc-100 placeholder:text-zinc-500"
                 />
 
                 <button
                   type="submit"
                   disabled={submitting || reason.trim().length < 5}
-                  className="px-4 py-2 rounded-md bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 rounded-md bg-rose-900/90 hover:bg-rose-800 text-rose-50 border border-rose-700/70 text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                   {submitting ? "Issuing Notice..." : "Issue Official Notice"}
                 </button>
@@ -291,11 +291,11 @@ export const OfficialScorecardModal: React.FC<OfficialScorecardModalProps> = ({
 
               {/* Notice History */}
               <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
                   Accountability Notice History ({data.notices.length})
                 </h4>
                 {data.notices.length === 0 ? (
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-zinc-400">
                     No prior accountability notices issued to this official.
                   </p>
                 ) : (
@@ -303,39 +303,39 @@ export const OfficialScorecardModal: React.FC<OfficialScorecardModalProps> = ({
                     {data.notices.map((n) => (
                       <div
                         key={n.id}
-                        className="p-3 rounded-lg border border-slate-200 bg-white text-xs space-y-1.5"
+                        className="p-3 rounded-lg border border-zinc-800 bg-[#141923] text-xs space-y-1.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center space-x-2">
-                            <span className="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold uppercase">
+                            <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-200 border border-zinc-700 text-[10px] font-semibold uppercase">
                               {n.notice_type.replace("_", " ")}
                             </span>
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase border ${
                                 n.status === "resolved"
-                                  ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                                  ? "bg-emerald-950/60 text-emerald-300 border-emerald-800/60"
                                   : n.status === "responded"
-                                  ? "bg-blue-50 text-blue-800 border border-blue-200"
-                                  : "bg-rose-50 text-rose-800 border border-rose-200"
+                                  ? "bg-slate-800 text-slate-200 border-slate-700"
+                                  : "bg-rose-950/60 text-rose-300 border-rose-800/60"
                               }`}
                             >
                               {n.status}
                             </span>
                             {n.external_grievance_id && (
-                              <span className="font-mono text-[11px] text-slate-600">
+                              <span className="font-mono text-[11px] text-zinc-400">
                                 {n.external_grievance_id}
                               </span>
                             )}
                           </div>
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-[11px] text-zinc-400">
                             {new Date(n.created_at).toLocaleString()}
                           </span>
                         </div>
 
-                        <p className="text-slate-800">{n.reason}</p>
+                        <p className="text-zinc-200">{n.reason}</p>
 
                         {n.official_response && (
-                          <div className="p-2 rounded bg-blue-50/70 border border-blue-200 text-blue-950 text-[11px]">
+                          <div className="p-2 rounded bg-[#181e29] border border-zinc-700 text-zinc-200 text-[11px]">
                             <strong>Official Response:</strong>{" "}
                             {n.official_response}
                           </div>
@@ -346,7 +346,7 @@ export const OfficialScorecardModal: React.FC<OfficialScorecardModalProps> = ({
                             type="button"
                             disabled={submitting}
                             onClick={() => handleResolveNotice(n.id)}
-                            className="inline-flex items-center space-x-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 cursor-pointer pt-1"
+                            className="inline-flex items-center space-x-1 text-[11px] font-semibold text-emerald-300 hover:text-emerald-200 cursor-pointer pt-1"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>Mark Notice Resolved</span>

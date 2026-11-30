@@ -45,6 +45,16 @@ def supervisor_router(state: JanSarathiGraphState) -> str:
     if state.get("missing_fields"):
         return "conversation_agent"
 
+    # 1b. Offer optional photo proof before drafting (boosts priority; user may decline)
+    if (
+        state.get("offer_proof")
+        and state.get("intent") not in ("informational", "unsupported")
+        and not state.get("has_evidence")
+        and not state.get("proof_declined")
+        and not state.get("draft_description")
+    ):
+        return "conversation_agent"
+
     # 2. If authority is not yet resolved, route to government intelligence
     if not state.get("jurisdiction_resolved"):
         return "gov_intelligence_agent"

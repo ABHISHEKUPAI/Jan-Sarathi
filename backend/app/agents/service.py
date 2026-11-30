@@ -150,6 +150,7 @@ def execute_agentic_case_turn(
     user_input: str,
     citizen_approved: bool = False,
     raw_media_bytes: bytes | None = None,
+    offer_proof: bool = False,
 ) -> dict:
     """Execute a single conversational or approval turn through the LangGraph StateGraph."""
     # 1. Multi-tenant case ownership validation
@@ -194,6 +195,8 @@ def execute_agentic_case_turn(
         "extracted_entities": extracted_entities,
         "citizen_approved": citizen_approved,
         "raw_media_bytes": raw_media_bytes,
+        "offer_proof": offer_proof,
+        "has_evidence": bool(existing_complaint and existing_complaint.has_evidence),
         "messages": [{"role": "user", "content": user_input}],
     }
 
@@ -219,6 +222,7 @@ def execute_agentic_case_turn(
 
     return {
         "reply_message": reply_text,
+        "next_step": final_state.get("next_step"),
         "intent": final_state.get("intent"),
         "category": final_state.get("category"),
         "missing_fields": final_state.get("missing_fields", []),

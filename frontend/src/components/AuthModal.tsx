@@ -70,21 +70,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-lg shadow-xl border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+      <div className="bg-[#12161f] rounded-lg shadow-2xl border border-zinc-800 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/50">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800 bg-[#161b25]">
           <div>
-            <h3 className="text-base font-semibold text-slate-900">
+            <h3 className="text-base font-semibold text-zinc-100">
               {isRegister ? "Create Citizen Account" : "Citizen Sign In"}
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-zinc-400">
               Access your verified cases and grievances
             </p>
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded-md"
+            className="text-zinc-400 hover:text-zinc-100 p-1 rounded-md cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -93,7 +93,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
-            <div className="p-3 text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-md">
+            <div className="p-3 text-xs bg-rose-950/50 border border-rose-800/60 text-rose-200 rounded-md">
               {error}
             </div>
           )}
@@ -102,59 +102,59 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="button"
             onClick={handleQuickDemoLogin}
             disabled={loading}
-            className="w-full flex items-center justify-center space-x-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold py-2.5 rounded-md transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center space-x-2 bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-200 border border-emerald-800/60 text-xs font-semibold py-2.5 rounded-md transition-colors cursor-pointer"
           >
             <span>⚡ One-Click Citizen Demo Login</span>
           </button>
 
           <div className="flex items-center my-2">
-            <div className="flex-1 border-t border-slate-200" />
-            <span className="px-2 text-[10px] text-slate-400 uppercase font-medium">Or continue with credentials</span>
-            <div className="flex-1 border-t border-slate-200" />
+            <div className="flex-1 border-t border-zinc-800" />
+            <span className="px-2 text-[10px] text-zinc-400 uppercase font-medium">Or continue with credentials</span>
+            <div className="flex-1 border-t border-zinc-800" />
           </div>
 
           {isRegister && (
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-zinc-300 mb-1">
                 Full Name
               </label>
               <div className="relative">
-                <UserIcon className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <UserIcon className="w-4 h-4 text-zinc-500 absolute left-3 top-2.5" />
                 <input
                   type="text"
                   required
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="e.g. Ramesh Kumar"
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-slate-900 focus:border-slate-900"
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-[#181e29] border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 rounded-md focus:outline-hidden focus:ring-1 focus:ring-zinc-500 focus:border-zinc-500"
                 />
               </div>
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-zinc-300 mb-1">
               Email Address
             </label>
             <div className="relative">
-              <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <Mail className="w-4 h-4 text-zinc-500 absolute left-3 top-2.5" />
               <input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="citizen@example.com"
-                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-slate-900 focus:border-slate-900"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-[#181e29] border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 rounded-md focus:outline-hidden focus:ring-1 focus:ring-zinc-500 focus:border-zinc-500"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-medium text-zinc-300 mb-1">
               Password
             </label>
             <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <Lock className="w-4 h-4 text-zinc-500 absolute left-3 top-2.5" />
               <input
                 type="password"
                 required
@@ -162,7 +162,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-hidden focus:ring-1 focus:ring-slate-900 focus:border-slate-900"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-[#181e29] border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 rounded-md focus:outline-hidden focus:ring-1 focus:ring-zinc-500 focus:border-zinc-500"
               />
             </div>
           </div>
@@ -170,7 +170,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-medium text-sm rounded-md transition-colors disabled:opacity-50 shadow-xs cursor-pointer"
+            className="w-full py-2.5 px-4 bg-[#1d2432] hover:bg-[#263042] text-zinc-100 border border-zinc-700 font-medium text-sm rounded-md transition-colors disabled:opacity-50 cursor-pointer"
           >
             {loading ? "Processing..." : isRegister ? "Register Account" : "Sign In"}
           </button>
@@ -182,7 +182,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setIsRegister(!isRegister);
                 setError(null);
               }}
-              className="text-xs text-slate-600 hover:text-slate-900 font-medium underline underline-offset-2 cursor-pointer"
+              className="text-xs text-zinc-400 hover:text-zinc-100 font-medium underline underline-offset-2 cursor-pointer"
             >
               {isRegister
                 ? "Already have an account? Sign in"

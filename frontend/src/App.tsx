@@ -196,13 +196,13 @@ export function App() {
 
   if (isCheckingAuth) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center font-['Inter',sans-serif]">
+      <div className="min-h-screen bg-[#0b0e14] flex flex-col items-center justify-center font-['Inter',sans-serif]">
         <div className="flex flex-col items-center space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-slate-900 flex items-center justify-center text-white shadow-sm">
-            <ShieldCheck className="w-6 h-6 text-emerald-400" />
+          <div className="w-10 h-10 rounded-xl bg-[#141923] border border-zinc-800 flex items-center justify-center text-zinc-100 shadow-sm">
+            <ShieldCheck className="w-6 h-6 text-emerald-400/80" />
           </div>
-          <div className="flex items-center space-x-2 text-slate-600 text-xs font-medium">
-            <Loader2 className="w-4 h-4 animate-spin text-slate-800" />
+          <div className="flex items-center space-x-2 text-zinc-400 text-xs font-medium">
+            <Loader2 className="w-4 h-4 animate-spin text-zinc-300" />
             <span>Connecting to Jan Sarathi...</span>
           </div>
         </div>
@@ -211,7 +211,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-['Inter',sans-serif]">
+    <div className="min-h-screen bg-[#0b0e14] text-zinc-100 flex flex-col font-['Inter',sans-serif]">
       <Navbar
         user={user}
         language={language}
@@ -267,7 +267,7 @@ export function App() {
                 className="fixed inset-0 bg-slate-900/40 backdrop-blur-2xs transition-opacity"
                 onClick={() => setIsMobileSidebarOpen(false)}
               />
-              <div className="relative w-80 max-w-[80vw] bg-white h-full z-50 shadow-xl flex flex-col">
+              <div className="relative w-80 max-w-[80vw] bg-[#11151e] border-r border-zinc-800 h-full z-50 shadow-2xl flex flex-col">
                 <CaseSidebar
                   cases={cases}
                   selectedCaseId={selectedCaseId}
