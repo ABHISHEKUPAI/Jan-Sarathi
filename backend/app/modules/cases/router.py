@@ -118,6 +118,28 @@ def update_case(
     return case
 
 
+@router.delete(
+    "/{case_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete a chat/case and clear all associated messages and draft data",
+)
+def delete_case(
+    case_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    case = db.get(Case, case_id)
+
+    if case is None or case.user_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Case not found",
+        )
+
+    db.delete(case)
+    db.commit()
+
+
 @router.post(
     "/{case_id}/messages",
     response_model=MessageResponse,

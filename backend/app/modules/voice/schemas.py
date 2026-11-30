@@ -46,3 +46,17 @@ class VoiceTurnResponse(BaseModel):
     expected_days: int | None = None
     assigned_officer_tier: str | None = None
     structured_fields: list[dict[str, str]] = Field(default_factory=list)
+
+
+class SpeechRequest(BaseModel):
+    """Text-to-speech synthesis request payload."""
+
+    text: str = Field(..., min_length=1, max_length=3000)
+    language: str | None = Field(
+        default=None,
+        description="Optional language code ('hi', 'hi-IN', 'en', 'en-IN'). Auto-detected if omitted.",
+    )
+    concise: bool = Field(
+        default=True,
+        description="Condense long drafts/lists into a brisk 1-2 sentence spoken summary for low latency.",
+    )

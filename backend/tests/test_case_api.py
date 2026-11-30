@@ -474,3 +474,30 @@ def test_case_approve_success_and_dispatch(client, auth_headers, test_engine):
         assert complaint.submitted_at is not None
         assert complaint.external_grievance_id == data["external_grievance_id"]
 
+
+def test_delete_case_clears_chat_and_complaint_data(client, auth_headers: dict):
+    """DELETE /api/v1/cases/{case_id} removes the chat, messages, and complaint from the account."""
+    create_res = client.post(
+        "/api/v1/cases",
+        json={"title": "Disposable Chat", "service_type": "streetlight"},
+        headers=auth_headers,
+    )
+    assert create_res.status_code == 201
+    case_id = create_res.json()["id"]
+
+    msg_res = client.post(
+        f"/api/v1/cases/{case_id}/messages",
+        json={"content": "Temporary citizen message"},
+        headers=auth_headers,
+    )
+    assert msg_res.status_code == 201
+
+    del_res = client.delete(f"/api/v1/cases/{case_id}", headers=auth_headers)
+    assert del_res.status_code == 204
+
+    get_res = client.get(f"/api/v1/cases/{case_id}", headers=auth_headers)
+    assert get_res.status_code == 404
+
+    list_res = client.get("/api/v1/cases", headers=auth_headers)
+    assert all(item["id"] != case_id for item in list_res.json())
+

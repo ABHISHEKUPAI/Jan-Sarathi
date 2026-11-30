@@ -1,5 +1,5 @@
-import React from "react";
-import { Plus, FolderKanban, CheckCircle2, Clock, X } from "lucide-react";
+import React, { useState } from "react";
+import { Plus, FolderKanban, CheckCircle2, Clock, X, Trash2 } from "lucide-react";
 import type { Case } from "../types/api";
 
 interface CaseSidebarProps {
@@ -7,6 +7,7 @@ interface CaseSidebarProps {
   selectedCaseId: string | null;
   onSelectCase: (caseId: string) => void;
   onNewCase: () => void;
+  onDeleteCase?: (caseId: string) => Promise<void>;
   onCloseMobile?: () => void;
 }
 
@@ -15,8 +16,11 @@ export const CaseSidebar: React.FC<CaseSidebarProps> = ({
   selectedCaseId,
   onSelectCase,
   onNewCase,
+  onDeleteCase,
   onCloseMobile,
 }) => {
+  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const getStatusBadge = (status: string) => {
     switch (status.toLowerCase()) {
       case "submitted":
@@ -113,11 +117,57 @@ export const CaseSidebar: React.FC<CaseSidebarProps> = ({
                     {dateStr}
                   </span>
                 </div>
-                <div className="flex items-center justify-between mt-1.5">
-                  <span className="text-[11px] text-slate-500 truncate max-w-[140px]">
+                <div className="flex items-center justify-between mt-1.5 gap-2">
+                  <span className="text-[11px] text-slate-500 truncate max-w-[125px]">
                     {c.service_type}
                   </span>
-                  {getStatusBadge(c.status)}
+                  <div className="flex items-center space-x-1.5 shrink-0">
+                    {getStatusBadge(c.status)}
+                    {onDeleteCase && (
+                      confirmingDeleteId === c.id ? (
+                        <div
+                          className="flex items-center space-x-1"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            disabled={deletingId === c.id}
+                            onClick={async () => {
+                              setDeletingId(c.id);
+                              try {
+                                await onDeleteCase(c.id);
+                              } finally {
+                                setDeletingId(null);
+                                setConfirmingDeleteId(null);
+                              }
+                            }}
+                            className="text-[10px] font-semibold bg-rose-600 hover:bg-rose-700 text-white px-1.5 py-0.5 rounded cursor-pointer disabled:opacity-50"
+                          >
+                            {deletingId === c.id ? "..." : "Delete"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmingDeleteId(null)}
+                            className="text-[10px] text-slate-500 hover:text-slate-800 px-1 py-0.5 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setConfirmingDeleteId(c.id);
+                          }}
+                          title="Delete chat & clear data"
+                          className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )
+                    )}
+                  </div>
                 </div>
               </div>
             );

@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   ChevronDown,
   ChevronUp,
+  Trash2,
 } from "lucide-react";
 import type { ComplaintDraftSummary } from "../types/api";
 
@@ -18,15 +19,25 @@ interface ComplaintDraftCardProps {
   draft: ComplaintDraftSummary;
   onApproveAndSubmit: (caseId: string, payloadChecksum: string) => Promise<void>;
   onOpenTracking: (complaintId: string) => void;
+  onConfirmResolved?: (complaintId: string) => Promise<void>;
+  onDeleteChat?: (caseId: string) => Promise<void>;
 }
 
 export const ComplaintDraftCard: React.FC<ComplaintDraftCardProps> = ({
   draft,
   onApproveAndSubmit,
   onOpenTracking,
+  onConfirmResolved,
+  onDeleteChat,
 }) => {
   const [submitting, setSubmitting] = useState(false);
+  const [confirmingResolved, setConfirmingResolved] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingChat, setDeletingChat] = useState(false);
   const [showFullDraft, setShowFullDraft] = useState(false);
+
+  const isResolvedOrClosed = ["resolved", "closed"].includes(draft.status);
+  const isTerminal = isResolvedOrClosed || draft.status === "rejected";
 
   const isSubmittedOrLater = [
     "submitted",
@@ -201,19 +212,90 @@ export const ComplaintDraftCard: React.FC<ComplaintDraftCardProps> = ({
       {/* Action Footer */}
       <div className="p-3.5 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <p className="text-[11px] text-slate-500 max-w-sm">
-          {isSubmittedOrLater
-            ? "Your grievance is officially registered. Use tracking to monitor live SLA status & auto-escalations."
-            : "Please review the petition above. Click Approve to seal with SHA-256 consent and submit to portal."}
+          {isResolvedOrClosed
+            ? "Issue marked as resolved. You can review tracking or delete this chat from your account."
+            : isSubmittedOrLater
+              ? "Your grievance is officially registered. Confirm once the issue is sorted, or track live SLA status."
+              : "Please review the petition above. Click Approve to seal with SHA-256 consent and submit to portal."}
         </p>
 
         {isSubmittedOrLater ? (
-          <button
-            onClick={() => onOpenTracking(draft.id)}
-            className="flex items-center justify-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-2 rounded-md shadow-2xs transition-colors cursor-pointer shrink-0"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Track Progress</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!isTerminal && onConfirmResolved && (
+              <button
+                type="button"
+                disabled={confirmingResolved}
+                onClick={async () => {
+                  setConfirmingResolved(true);
+                  try {
+                    await onConfirmResolved(draft.id);
+                  } finally {
+                    setConfirmingResolved(false);
+                  }
+                }}
+                className="flex items-center justify-center space-x-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-xs font-semibold px-3.5 py-2 rounded-md shadow-2xs transition-colors cursor-pointer"
+              >
+                {confirmingResolved ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Confirming...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Issue Sorted</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => onOpenTracking(draft.id)}
+              className="flex items-center justify-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-3.5 py-2 rounded-md shadow-2xs transition-colors cursor-pointer"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span>Track Progress</span>
+            </button>
+
+            {isResolvedOrClosed && onDeleteChat && (
+              confirmDeleteOpen ? (
+                <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2.5 py-1.5 rounded-md">
+                  <button
+                    type="button"
+                    disabled={deletingChat}
+                    onClick={async () => {
+                      setDeletingChat(true);
+                      try {
+                        await onDeleteChat(draft.case_id);
+                      } finally {
+                        setDeletingChat(false);
+                      }
+                    }}
+                    className="text-[11px] font-semibold text-white bg-rose-600 hover:bg-rose-700 px-2.5 py-1 rounded cursor-pointer disabled:opacity-50"
+                  >
+                    {deletingChat ? "Deleting..." : "Confirm Delete"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteOpen(false)}
+                    className="text-[11px] text-slate-600 hover:text-slate-900 px-1.5 py-1 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteOpen(true)}
+                  className="flex items-center justify-center space-x-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium px-3 py-2 rounded-md transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete Chat</span>
+                </button>
+              )
+            )}
+          </div>
         ) : (
           <button
             onClick={handleAction}

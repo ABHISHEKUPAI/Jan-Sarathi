@@ -57,6 +57,10 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     throw new Error(errorData.detail || `Request failed with status ${res.status}`);
   }
 
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
   return res.json();
 }
 
@@ -112,6 +116,11 @@ export const api = {
         body: JSON.stringify({ payload_checksum_sha256: payloadChecksum, notes }),
       });
     },
+    delete: async (caseId: string): Promise<void> => {
+      return request<void>(`/cases/${caseId}`, {
+        method: "DELETE",
+      });
+    },
   },
 
   complaints: {
@@ -139,6 +148,12 @@ export const api = {
         body: JSON.stringify({ reason }),
       });
     },
+    confirmResolved: async (complaintId: string, note?: string): Promise<GrievanceTrackingResponse> => {
+      return request<GrievanceTrackingResponse>(`/complaints/${complaintId}/confirm-resolved`, {
+        method: "POST",
+        body: JSON.stringify({ note }),
+      });
+    },
   },
 
   notifications: {
@@ -160,21 +175,65 @@ export const api = {
 
   voice: {
     transcribe: async (audioBlob: Blob, language?: string): Promise<VoiceTranscriptionResponse> => {
+      const ext = audioBlob.type.includes("mp4")
+        ? "mp4"
+        : audioBlob.type.includes("ogg")
+        ? "ogg"
+        : audioBlob.type.includes("wav")
+        ? "wav"
+        : "webm";
       const formData = new FormData();
-      formData.append("audio_file", audioBlob, "recording.webm");
+      formData.append("audio_file", audioBlob, `recording.${ext}`);
       const url = language ? `/voice/transcribe?language=${encodeURIComponent(language)}` : "/voice/transcribe";
       return request<VoiceTranscriptionResponse>(url, {
         method: "POST",
         body: formData,
       });
     },
-    voiceTurn: async (caseId: string, audioBlob: Blob): Promise<VoiceTurnResponse> => {
+    voiceTurn: async (
+      caseId: string,
+      audioBlob: Blob,
+      language?: string
+    ): Promise<VoiceTurnResponse> => {
+      const ext = audioBlob.type.includes("mp4")
+        ? "mp4"
+        : audioBlob.type.includes("ogg")
+        ? "ogg"
+        : audioBlob.type.includes("wav")
+        ? "wav"
+        : "webm";
       const formData = new FormData();
-      formData.append("audio_file", audioBlob, "voice-input.webm");
-      return request<VoiceTurnResponse>(`/cases/${caseId}/voice-turn`, {
+      formData.append("audio_file", audioBlob, `voice-input.${ext}`);
+      const qs = language ? `?language=${encodeURIComponent(language)}` : "";
+      return request<VoiceTurnResponse>(`/cases/${caseId}/voice-turn${qs}`, {
         method: "POST",
         body: formData,
       });
+    },
+    getStreamUrl: (text: string, language?: string, concise = true): string => {
+      const limit = concise ? 450 : 1200;
+      const params = new URLSearchParams({
+        text: text.slice(0, limit),
+        concise: String(concise),
+      });
+      if (language) {
+        params.set("language", language);
+      }
+      return `${API_BASE}/voice/stream?${params.toString()}`;
+    },
+    speak: async (text: string, language?: string, concise = true): Promise<Blob> => {
+      const res = await fetch(`${API_BASE}/voice/speak`, {
+        method: "POST",
+        headers: {
+          ...getAuthHeader(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ text, language, concise }),
+      });
+      if (!res.ok) {
+        throw new Error(`TTS request failed with status ${res.status}`);
+      }
+      return res.blob();
     },
   },
 

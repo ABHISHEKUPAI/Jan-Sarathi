@@ -10,6 +10,7 @@ import {
   BellRing,
   Zap,
   ShieldAlert,
+  Trash2,
 } from "lucide-react";
 import type { GrievanceTrackingResponse } from "../types/api";
 
@@ -17,15 +18,22 @@ interface TrackingViewProps {
   trackingData: GrievanceTrackingResponse;
   onBack: () => void;
   onRemind: (reason: string) => Promise<void>;
+  onConfirmResolved?: () => Promise<void>;
+  onDeleteChat?: () => Promise<void>;
 }
 
 export const TrackingView: React.FC<TrackingViewProps> = ({
   trackingData,
   onBack,
   onRemind,
+  onConfirmResolved,
+  onDeleteChat,
 }) => {
   const [remindReason, setRemindReason] = useState("");
   const [isSubmittingRemind, setIsSubmittingRemind] = useState(false);
+  const [isConfirmingResolved, setIsConfirmingResolved] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [isDeletingChat, setIsDeletingChat] = useState(false);
   const [showRemindForm, setShowRemindForm] = useState(false);
   const [remindSuccess, setRemindSuccess] = useState<string | null>(null);
 
@@ -322,12 +330,52 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
               {trackingData.status === "resolved" ||
               trackingData.status === "closed" ||
               trackingData.status === "rejected" ? (
-                <div className="mt-4 p-3 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
-                  This grievance has reached status{" "}
-                  <strong className="uppercase">
-                    {trackingData.status.replace("_", " ")}
-                  </strong>
-                  . Check the lifecycle timeline above for official remarks.
+                <div className="mt-4 p-3 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <span>
+                    This grievance has reached status{" "}
+                    <strong className="uppercase">
+                      {trackingData.status.replace("_", " ")}
+                    </strong>
+                    . Check the lifecycle timeline above for official remarks.
+                  </span>
+                  {(trackingData.status === "resolved" || trackingData.status === "closed") &&
+                    onDeleteChat && (
+                      confirmDeleteOpen ? (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={isDeletingChat}
+                            onClick={async () => {
+                              setIsDeletingChat(true);
+                              try {
+                                await onDeleteChat();
+                              } finally {
+                                setIsDeletingChat(false);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                          >
+                            {isDeletingChat ? "Deleting..." : "Confirm Delete Chat"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteOpen(false)}
+                            className="px-2 py-1.5 text-[11px] text-slate-600 hover:text-slate-900 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteOpen(true)}
+                          className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 text-xs font-medium cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete Chat</span>
+                        </button>
+                      )
+                    )}
                 </div>
               ) : showRemindForm ? (
                 <form onSubmit={handleRemindSubmit} className="mt-4 space-y-3 bg-white p-4 rounded-md border border-amber-200">
@@ -367,7 +415,31 @@ export const TrackingView: React.FC<TrackingViewProps> = ({
                   </div>
                 </form>
               ) : (
-                <div className="mt-4 flex items-center space-x-3">
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  {onConfirmResolved && (
+                    <button
+                      type="button"
+                      disabled={isConfirmingResolved}
+                      onClick={async () => {
+                        setIsConfirmingResolved(true);
+                        try {
+                          await onConfirmResolved();
+                        } finally {
+                          setIsConfirmingResolved(false);
+                        }
+                      }}
+                      className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-semibold px-4 py-2 rounded-md shadow-xs transition-colors cursor-pointer flex items-center space-x-2"
+                    >
+                      {isConfirmingResolved ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isConfirmingResolved ? "Confirming..." : "Issue Sorted / Confirm Resolved"}
+                      </span>
+                    </button>
+                  )}
                   <button
                     onClick={() => setShowRemindForm(true)}
                     className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2 rounded-md shadow-xs transition-colors cursor-pointer flex items-center space-x-2"

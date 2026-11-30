@@ -2,7 +2,8 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.agents.service import execute_agentic_case_turn
@@ -10,8 +11,16 @@ from app.core.rate_limiter import heavy_media_limiter
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
-from app.modules.voice.schemas import VoiceTranscriptionResponse, VoiceTurnResponse
-from app.modules.voice.service import transcribe_audio_file
+from app.modules.voice.schemas import (
+    SpeechRequest,
+    VoiceTranscriptionResponse,
+    VoiceTurnResponse,
+)
+from app.modules.voice.service import (
+    stream_speech_chunks,
+    synthesize_speech_bytes,
+    transcribe_audio_file,
+)
 
 router = APIRouter(tags=["Voice & Audio Processing"])
 
@@ -48,6 +57,10 @@ async def transcribe_audio_endpoint(
 async def voice_turn_endpoint(
     case_id: UUID,
     audio_file: UploadFile = File(..., description="Audio recording of citizen grievance"),
+    language: str | None = Query(
+        None,
+        description="Optional language hint ('hi' for Hindi Devanagari; omit or 'auto' for bilingual EN/HI)",
+    ),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> VoiceTurnResponse:
@@ -66,7 +79,11 @@ async def voice_turn_endpoint(
         )
 
     filename = audio_file.filename or "speech.wav"
-    transcription = transcribe_audio_file(file_bytes=contents, filename=filename)
+    transcription = transcribe_audio_file(
+        file_bytes=contents,
+        filename=filename,
+        language=language,
+    )
 
     if transcription.is_silent or not transcription.transcript.strip():
         return VoiceTurnResponse(
@@ -108,4 +125,62 @@ async def voice_turn_endpoint(
         expected_days=agent_result.get("expected_days"),
         assigned_officer_tier=agent_result.get("assigned_officer_tier"),
         structured_fields=agent_result.get("structured_fields", []),
+    )
+
+
+@router.post(
+    "/voice/speak",
+    summary="Synthesize natural Hindi or English speech audio (MP3) for assistant replies",
+    dependencies=[Depends(heavy_media_limiter)],
+)
+async def synthesize_speech_endpoint(
+    payload: SpeechRequest,
+) -> Response:
+    """Convert assistant text into natural Indian English or Hindi MP3 audio."""
+    try:
+        audio_bytes = await synthesize_speech_bytes(
+            text=payload.text,
+            language=payload.language,
+            concise=payload.concise,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Text-to-speech synthesis unavailable: {exc}",
+        ) from exc
+
+    if not audio_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No speakable text provided",
+        )
+
+    return Response(
+        content=audio_bytes,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get(
+    "/voice/stream",
+    summary="Stream low-latency Hindi or English MP3 speech chunks directly to browser <audio>",
+    dependencies=[Depends(heavy_media_limiter)],
+)
+async def stream_speech_endpoint(
+    text: str = Query(..., min_length=1, max_length=3000),
+    language: str | None = Query(default=None),
+    concise: bool = Query(default=True),
+) -> StreamingResponse:
+    """Stream MP3 audio frames as edge-tts produces them to minimize time-to-first-audio."""
+    if not text.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No speakable text provided",
+        )
+
+    return StreamingResponse(
+        stream_speech_chunks(text=text, language=language, concise=concise),
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store"},
     )

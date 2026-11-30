@@ -33,6 +33,7 @@ interface CaseWorkspaceProps {
   onOpenTracking: (complaintId: string) => void;
   onToggleSidebar?: () => void;
   onCaseCreated?: (newCase: Case) => void;
+  onDeleteCase?: (caseId: string) => Promise<void>;
 }
 
 interface EnrichedMessage extends Message {
@@ -41,31 +42,13 @@ interface EnrichedMessage extends Message {
   role?: "user" | "assistant";
 }
 
-const SUGGESTIONS = [
-  {
-    en: "Streetlight not working in Mansarovar Ward 24",
-    hi: "मानसरोवर वार्ड 24 में स्ट्रीट लाइट खराब है",
-  },
-  {
-    en: "Garbage pile-up near Tonk Road and JLN Marg",
-    hi: "टोंक रोड और जेएलएन मार्ग के पास कचरा जमा है",
-  },
-  {
-    en: "Deep pothole on main road in Malviya Nagar",
-    hi: "मालवीय नगर मुख्य सड़क पर गहरा गड्ढा है",
-  },
-  {
-    en: "What are the legal resolution timelines under 2011 Act?",
-    hi: "राजस्थान लोक सेवा गारंटी अधिनियम 2011 के तहत समय-सीमा क्या है?",
-  },
-];
-
 export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   currentCase,
   language,
   onOpenTracking,
   onToggleSidebar,
   onCaseCreated,
+  onDeleteCase,
 }) => {
   const [messages, setMessages] = useState<EnrichedMessage[]>([]);
   const [inputText, setInputText] = useState("");
@@ -76,6 +59,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [micLevel, setMicLevel] = useState(0);
   const [voiceProcessing, setVoiceProcessing] = useState(false);
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
@@ -85,8 +69,14 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const timerIntervalRef = useRef<number | null>(null);
+  const levelRafRef = useRef<number | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const isCancelledRef = useRef<boolean>(false);
   const streamRef = useRef<MediaStream | null>(null);
   const loadedCaseIdRef = useRef<string | null>(null);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const speakRequestSeqRef = useRef<number>(0);
 
   // Load message history and active draft on case change
   useEffect(() => {
@@ -180,8 +170,20 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   useEffect(() => {
     return () => {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+      if (levelRafRef.current) cancelAnimationFrame(levelRafRef.current);
+      if (audioContextRef.current) {
+        audioContextRef.current.close().catch(() => undefined);
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
+      }
+      if (audioPlayerRef.current) {
+        audioPlayerRef.current.pause();
+        audioPlayerRef.current = null;
+      }
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current);
+        audioUrlRef.current = null;
       }
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -190,15 +192,59 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   }, []);
 
   const stopSpeech = () => {
+    speakRequestSeqRef.current += 1;
+    if (audioPlayerRef.current) {
+      audioPlayerRef.current.onended = null;
+      audioPlayerRef.current.onerror = null;
+      audioPlayerRef.current.pause();
+      audioPlayerRef.current.removeAttribute("src");
+      audioPlayerRef.current.load();
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
     setSpeakingMsgId(null);
   };
 
-  const speakReply = (text: string, msgId: string, langHint?: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const speakWithBrowserFallback = (
+    cleaned: string,
+    targetLang: string
+  ) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setSpeakingMsgId(null);
+      return;
+    }
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices || voices.length === 0) {
+      setSpeakingMsgId(null);
+      return;
+    }
+
     window.speechSynthesis.cancel();
+    window.setTimeout(() => {
+      const utterance = new SpeechSynthesisUtterance(cleaned);
+      utterance.lang = targetLang;
+      utterance.rate = 0.98;
+      const matchedVoice =
+        voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
+        voices.find((v) =>
+          v.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase())
+        );
+      if (matchedVoice) {
+        utterance.voice = matchedVoice;
+      }
+      utterance.onend = () => setSpeakingMsgId(null);
+      utterance.onerror = () => setSpeakingMsgId(null);
+      window.speechSynthesis.speak(utterance);
+    }, 60);
+  };
+
+  const speakReply = async (text: string, msgId: string, langHint?: string) => {
+    stopSpeech();
 
     const cleaned = text
       .replace(/https?:\/\/\S+/g, "")
@@ -209,27 +255,34 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
     const hasDevanagari = /[\u0900-\u097F]/.test(cleaned);
     const targetLang =
-      langHint ||
-      (hasDevanagari || language === "hi" ? "hi-IN" : "en-IN");
+      langHint || (hasDevanagari || language === "hi" ? "hi-IN" : "en-IN");
 
-    const utterance = new SpeechSynthesisUtterance(cleaned);
-    utterance.lang = targetLang;
-    utterance.rate = 0.98;
-
-    const voices = window.speechSynthesis.getVoices();
-    const matchedVoice =
-      voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
-    if (matchedVoice) {
-      utterance.voice = matchedVoice;
-    }
-
-    utterance.onstart = () => setSpeakingMsgId(msgId);
-    utterance.onend = () => setSpeakingMsgId(null);
-    utterance.onerror = () => setSpeakingMsgId(null);
-
+    const reqId = ++speakRequestSeqRef.current;
     setSpeakingMsgId(msgId);
-    window.speechSynthesis.speak(utterance);
+
+    try {
+      const streamUrl = api.voice.getStreamUrl(cleaned, targetLang, true);
+      if (!audioPlayerRef.current) {
+        audioPlayerRef.current = new Audio();
+      }
+      const audio = audioPlayerRef.current;
+      audio.src = streamUrl;
+      audio.onended = () => {
+        if (reqId === speakRequestSeqRef.current) {
+          setSpeakingMsgId(null);
+        }
+      };
+      audio.onerror = () => {
+        if (reqId !== speakRequestSeqRef.current) return;
+        console.warn("Streaming TTS playback error; falling back to browser speechSynthesis.");
+        speakWithBrowserFallback(cleaned, targetLang);
+      };
+      await audio.play();
+    } catch (err) {
+      if (reqId !== speakRequestSeqRef.current) return;
+      console.warn("Neural TTS fallback to browser speechSynthesis:", err);
+      speakWithBrowserFallback(cleaned, targetLang);
+    }
   };
 
   // Helper to ensure an active case exists, auto-creating if needed
@@ -249,6 +302,9 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
     const userText = (textToSend || inputText).trim();
     if (!userText || loading) return;
 
+    if (!audioPlayerRef.current) {
+      audioPlayerRef.current = new Audio();
+    }
     setInputText("");
     setLoading(true);
 
@@ -316,24 +372,81 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   // ----------------------------------------------------
   // Voice Recording via Whisper
   // ----------------------------------------------------
+  const cleanupAudioMeter = () => {
+    if (levelRafRef.current) {
+      cancelAnimationFrame(levelRafRef.current);
+      levelRafRef.current = null;
+    }
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(() => undefined);
+      audioContextRef.current = null;
+    }
+    setMicLevel(0);
+  };
+
   const startRecording = async () => {
     if (!navigator.mediaDevices?.getUserMedia) {
       alert("Microphone access is not supported by your browser or requires an HTTPS connection.");
       return;
     }
 
+    stopSpeech();
+    isCancelledRef.current = false;
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            channelCount: 1,
+          },
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
       streamRef.current = stream;
 
-      let mimeType = "audio/webm";
-      if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
-        mimeType = "audio/webm;codecs=opus";
-      } else if (MediaRecorder.isTypeSupported("audio/mp4")) {
-        mimeType = "audio/mp4";
+      // Setup live mic input meter via Web Audio API
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AudioCtx) {
+          const ctx = new AudioCtx();
+          audioContextRef.current = ctx;
+          const source = ctx.createMediaStreamSource(stream);
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 256;
+          source.connect(analyser);
+          const dataArray = new Uint8Array(analyser.frequencyBinCount);
+          const tick = () => {
+            analyser.getByteTimeDomainData(dataArray);
+            let peak = 0;
+            for (let i = 0; i < dataArray.length; i++) {
+              const v = Math.abs(dataArray[i] - 128) / 128;
+              if (v > peak) peak = v;
+            }
+            setMicLevel(Math.min(100, Math.round(peak * 180)));
+            levelRafRef.current = requestAnimationFrame(tick);
+          };
+          tick();
+        }
+      } catch {
+        // Non-fatal if AudioContext unavailable
       }
 
-      const recorder = new MediaRecorder(stream, { mimeType });
+      const candidateTypes = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/ogg;codecs=opus",
+        "audio/mp4",
+      ];
+      const chosenMime = candidateTypes.find((t) => MediaRecorder.isTypeSupported(t));
+      const recorder = chosenMime
+        ? new MediaRecorder(stream, { mimeType: chosenMime })
+        : new MediaRecorder(stream);
+      const effectiveMime = recorder.mimeType || chosenMime || "audio/webm";
       mediaRecorderRef.current = recorder;
       audioChunksRef.current = [];
 
@@ -344,6 +457,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
       };
 
       recorder.onstop = async () => {
+        cleanupAudioMeter();
         if (streamRef.current) {
           streamRef.current.getTracks().forEach((track) => track.stop());
         }
@@ -351,8 +465,15 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
           clearInterval(timerIntervalRef.current);
         }
 
-        const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
-        if (audioBlob.size < 800) {
+        if (isCancelledRef.current) {
+          audioChunksRef.current = [];
+          setIsRecording(false);
+          setRecordingSeconds(0);
+          return;
+        }
+
+        const audioBlob = new Blob(audioChunksRef.current, { type: effectiveMime });
+        if (audioBlob.size < 400) {
           setIsRecording(false);
           setRecordingSeconds(0);
           return;
@@ -369,6 +490,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
         setRecordingSeconds((prev) => prev + 1);
       }, 1000);
     } catch (err) {
+      cleanupAudioMeter();
       console.error("Failed to access microphone", err);
       alert("Could not access microphone. Please check browser permissions.");
       setIsRecording(false);
@@ -376,6 +498,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   };
 
   const stopRecording = () => {
+    isCancelledRef.current = false;
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
       mediaRecorderRef.current.stop();
     }
@@ -383,6 +506,8 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   };
 
   const cancelRecording = () => {
+    isCancelledRef.current = true;
+    cleanupAudioMeter();
     if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
       mediaRecorderRef.current.stop();
@@ -409,13 +534,15 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
     }
 
     try {
-      const turnResponse = await api.voice.voiceTurn(activeCase.id, audioBlob);
+      const langHint = language === "hi" ? "hi" : undefined;
+      const turnResponse = await api.voice.voiceTurn(activeCase.id, audioBlob, langHint);
 
       const userMsg: EnrichedMessage = {
         id: "voice-u-" + Date.now(),
         case_id: activeCase.id,
-        content: turnResponse.audio_transcript || "(Spoken audio)",
+        content: turnResponse.audio_transcript || "(No audible speech detected)",
         created_at: new Date().toISOString(),
+        role: "user",
       };
 
       const assistantMsg: EnrichedMessage = {
@@ -555,6 +682,26 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
     setMessages((prev) => [...prev, sysMsg]);
   };
 
+  const handleConfirmResolved = async (complaintId: string) => {
+    await api.complaints.confirmResolved(complaintId);
+    if (activeDraft) {
+      setActiveDraft({
+        ...activeDraft,
+        status: "resolved",
+      });
+    }
+    const resolvedMsg: EnrichedMessage = {
+      id: "sys-resolved-" + Date.now(),
+      case_id: currentCase?.id || activeDraft?.case_id || "",
+      content:
+        language === "hi"
+          ? "धन्यवाद! आपकी पुष्टि के बाद यह शिकायत 'Resolved' (समाधान पूर्ण) के रूप में दर्ज कर ली गई है। अब आप चाहें तो नीचे से यह चैट हटा सकते हैं।"
+          : "Thank you for confirming. This grievance is now marked as Resolved. You can now delete this chat from your account if you wish.",
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, resolvedMsg]);
+  };
+
   const formatSeconds = (sec: number) => {
     const mins = Math.floor(sec / 60);
     const s = sec % 60;
@@ -597,11 +744,27 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (!audioPlayerRef.current) {
+                audioPlayerRef.current = new Audio();
+              }
               if (autoSpeak) {
                 stopSpeech();
                 setAutoSpeak(false);
               } else {
                 setAutoSpeak(true);
+                const lastAsst = [...messages]
+                  .reverse()
+                  .find((m) => m.role === "assistant" || m.id.startsWith("resp-") || m.id.startsWith("voice-a-"));
+                if (lastAsst) {
+                  void speakReply(lastAsst.content, lastAsst.id);
+                } else {
+                  void speakReply(
+                    language === "hi"
+                      ? "जन सारथी वॉयस सहायक तैयार है।"
+                      : "Jan Sarathi voice assistant is active.",
+                    "welcome-tts"
+                  );
+                }
               }
             }}
             className={`inline-flex items-center space-x-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md border transition-colors cursor-pointer ${
@@ -661,24 +824,6 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                 ? "जयपुर नगर निगम एवं राज्य जन सेवाओं के लिए आपका संवादात्मक सहायक। अपनी समस्या नीचे लिखें, माइक से बोलें, या फ़ोटो खींचें। हमारा एजेंटिक सिस्टम स्वतः संबंधित विभाग और समय-सीमा निर्धारित करेगा।"
                 : "Your conversational assistant for Jaipur Municipal Corporation and public services. Simply describe your problem below, tap the mic to speak in Hindi or English, or attach a photo. No forms or category dropdowns required."}
             </p>
-
-            {/* Quick-Prompt Suggestions */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-8 text-left">
-              {SUGGESTIONS.map((s, idx) => {
-                const text = language === "hi" ? s.hi : s.en;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleSendMessage(text)}
-                    disabled={loading || voiceProcessing || uploadingPhoto}
-                    className="p-3 bg-white border border-slate-200 hover:border-slate-400 rounded-lg shadow-2xs hover:shadow-xs transition-all text-xs text-slate-700 hover:text-slate-900 cursor-pointer disabled:opacity-40"
-                  >
-                    <span className="font-medium line-clamp-2">{text}</span>
-                  </button>
-                );
-              })}
-            </div>
           </div>
         ) : (
           messages.map((m, idx) => {
@@ -809,6 +954,8 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
               draft={activeDraft}
               onApproveAndSubmit={handleApproveAndSubmit}
               onOpenTracking={onOpenTracking}
+              onConfirmResolved={handleConfirmResolved}
+              onDeleteChat={onDeleteCase}
             />
           </div>
         )}
@@ -860,6 +1007,23 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                 {language === "hi" ? "आवाज़ रिकॉर्ड हो रही है..." : "Recording voice..."}
               </span>
               <span className="font-mono text-slate-400">({formatSeconds(recordingSeconds)})</span>
+              {/* Live Microphone Level Meter */}
+              <div
+                className="w-20 h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700"
+                title={`Mic input level: ${micLevel}%`}
+              >
+                <div
+                  className={`h-full transition-all duration-75 ${
+                    micLevel > 12 ? "bg-emerald-400" : "bg-amber-400"
+                  }`}
+                  style={{ width: `${Math.max(4, micLevel)}%` }}
+                />
+              </div>
+              {recordingSeconds >= 2 && micLevel < 4 && (
+                <span className="text-[10px] text-amber-300 hidden sm:inline">
+                  {language === "hi" ? "माइक आवाज़ कम है" : "Low mic input"}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center space-x-2">
