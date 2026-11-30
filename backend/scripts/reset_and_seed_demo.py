@@ -30,6 +30,7 @@ from app.modules.complaints.models import (
     Complaint,
     ComplaintEvent,
     ComplaintStatus,
+    ComplaintUpvote,
     NoticeStatus,
     NoticeType,
     OfficialAccountabilityNotice,
@@ -49,6 +50,7 @@ def clear_database(db: Session) -> None:
         raise RuntimeError("Refusing to run demo reset script against civicos_test.")
 
     tables = [
+        "complaint_upvotes",
         "citizen_notifications",
         "complaint_events",
         "official_accountability_notices",
@@ -763,12 +765,46 @@ def seed_demo_data(db: Session) -> dict[str, int]:
             )
         )
 
+    # 4. Seed share tokens and realistic community upvotes across citizens
+    all_complaints = db.scalars(
+        select(Complaint).order_by(Complaint.submitted_at.asc().nullslast(), Complaint.created_at.asc())
+    ).all()
+    citizen_pool = [demo_citizen, priya, rohit, sunita]
+    shareable_statuses = (
+        ComplaintStatus.SUBMITTED,
+        ComplaintStatus.ACKNOWLEDGED,
+        ComplaintStatus.IN_PROGRESS,
+        ComplaintStatus.RESOLVED,
+        ComplaintStatus.CLOSED,
+    )
+    seeded_share_links: list[str] = []
+    for idx, comp in enumerate(all_complaints):
+        if comp.status not in shareable_statuses:
+            continue
+        if not comp.share_token:
+            slug = (comp.external_grievance_id or str(comp.id)[:8]).lower()
+            comp.share_token = f"demo-{slug}"
+        # Give earlier/active complaints 1-3 upvotes from other citizens (never the owner)
+        other_voters = [u for u in citizen_pool if u.id != comp.user_id]
+        target_votes = max(0, min(len(other_voters), 3 - (idx % 4)))
+        for voter in other_voters[:target_votes]:
+            db.add(ComplaintUpvote(complaint_id=comp.id, user_id=voter.id))
+        comp.upvote_count = target_votes
+        if len(seeded_share_links) < 3 and comp.user_id != demo_citizen.id:
+            seeded_share_links.append(f"/?issue={comp.share_token} (upvotes={target_votes})")
+
     db.commit()
+
+    if seeded_share_links:
+        print("Sample shared issue links (for testing as citizen@jansaarthi.in):")
+        for link in seeded_share_links:
+            print("  ", link)
 
     return {
         "users": db.query(User).count(),
         "cases": db.query(Case).count(),
         "complaints": db.query(Complaint).count(),
+        "upvotes": db.query(ComplaintUpvote).count(),
         "events": db.query(ComplaintEvent).count(),
         "notifications": db.query(CitizenNotification).count(),
         "notices": db.query(OfficialAccountabilityNotice).count(),
