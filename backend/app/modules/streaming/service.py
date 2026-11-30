@@ -71,6 +71,7 @@ async def execute_agentic_case_turn_stream(
         "extracted_entities": extracted_entities,
         "citizen_approved": citizen_approved,
         "raw_media_bytes": raw_media_bytes,
+        "evidence_status": None,
         "messages": [{"role": "user", "content": user_input}],
     }
 
