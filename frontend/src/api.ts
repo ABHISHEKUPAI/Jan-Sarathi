@@ -241,10 +241,11 @@ export const api = {
   },
 
   vision: {
-    uploadEvidence: async (caseId: string, imageFile: File): Promise<ImageQualityAssessment> => {
+    uploadEvidence: async (caseId: string, imageFile: File, language?: string): Promise<ImageQualityAssessment> => {
       const formData = new FormData();
       formData.append("image_file", imageFile);
-      return request<ImageQualityAssessment>(`/cases/${caseId}/evidence`, {
+      const qs = language ? `?language=${encodeURIComponent(language)}` : "";
+      return request<ImageQualityAssessment>(`/cases/${caseId}/evidence${qs}`, {
         method: "POST",
         body: formData,
       });

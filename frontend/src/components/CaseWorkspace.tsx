@@ -109,51 +109,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
         );
 
         // Fetch existing complaint draft or submitted grievance if present
-        const complaints = await api.complaints.list(currentCase.id);
-        const activeOrSubmitted = complaints.find(
-          (c) =>
-            c.description_draft ||
-            [
-              "submitted",
-              "acknowledged",
-              "in_progress",
-              "resolved",
-              "closed",
-            ].includes(c.status)
-        );
-        if (activeOrSubmitted) {
-          const payloadObj = activeOrSubmitted.structured_payload || {};
-          const restoredFields = Object.entries(payloadObj)
-            .filter(([, val]) => val !== null && val !== undefined && String(val).trim() !== "")
-            .map(([k, val]) => ({
-              key: k,
-              label: k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-              value: String(val),
-            }));
-          setActiveDraft({
-            id: activeOrSubmitted.id,
-            case_id: activeOrSubmitted.case_id,
-            category: activeOrSubmitted.category,
-            status: activeOrSubmitted.status,
-            location_address: activeOrSubmitted.location_address,
-            location_ward: activeOrSubmitted.location_ward,
-            authority_name: activeOrSubmitted.assigned_officer_tier?.includes("PHED")
-              ? "Public Health Engineering Dept (PHED / Jaipur Jal Board)"
-              : activeOrSubmitted.assigned_officer_tier?.includes("JMC")
-              ? "Jaipur Municipal Corporation"
-              : "Municipal Grievance Redressal Wing",
-            channel_name: "Jaipur Samadhan Citizen Portal",
-            expected_resolution_days: activeOrSubmitted.expected_resolution_days,
-            is_complete: true,
-            missing_fields: [],
-            structured_fields: restoredFields,
-            draft_description: activeOrSubmitted.description_draft || activeOrSubmitted.description_original,
-            payload_checksum_sha256: activeOrSubmitted.payload_checksum_sha256,
-            assigned_officer_tier: activeOrSubmitted.assigned_officer_tier,
-          });
-        } else {
-          setActiveDraft(null);
-        }
+        await syncDraftFromCaseComplaints(currentCase.id);
       } catch (err) {
         console.error("Failed to load case details", err);
       }
@@ -161,6 +117,54 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
     loadCaseDetails();
   }, [currentCase?.id]);
+
+  const syncDraftFromCaseComplaints = async (caseId: string) => {
+    const complaints = await api.complaints.list(caseId);
+    const activeOrSubmitted = complaints.find(
+      (c) =>
+        c.description_draft ||
+        [
+          "submitted",
+          "acknowledged",
+          "in_progress",
+          "resolved",
+          "closed",
+        ].includes(c.status)
+    );
+    if (activeOrSubmitted) {
+      const payloadObj = activeOrSubmitted.structured_payload || {};
+      const restoredFields = Object.entries(payloadObj)
+        .filter(([, val]) => val !== null && val !== undefined && String(val).trim() !== "")
+        .map(([k, val]) => ({
+          key: k,
+          label: k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+          value: String(val),
+        }));
+      setActiveDraft({
+        id: activeOrSubmitted.id,
+        case_id: activeOrSubmitted.case_id,
+        category: activeOrSubmitted.category,
+        status: activeOrSubmitted.status,
+        location_address: activeOrSubmitted.location_address,
+        location_ward: activeOrSubmitted.location_ward,
+        authority_name: activeOrSubmitted.assigned_officer_tier?.includes("PHED")
+          ? "Public Health Engineering Dept (PHED / Jaipur Jal Board)"
+          : activeOrSubmitted.assigned_officer_tier?.includes("JMC")
+          ? "Jaipur Municipal Corporation"
+          : "Municipal Grievance Redressal Wing",
+        channel_name: "Jaipur Samadhan Citizen Portal",
+        expected_resolution_days: activeOrSubmitted.expected_resolution_days,
+        is_complete: true,
+        missing_fields: [],
+        structured_fields: restoredFields,
+        draft_description: activeOrSubmitted.description_draft || activeOrSubmitted.description_original,
+        payload_checksum_sha256: activeOrSubmitted.payload_checksum_sha256,
+        assigned_officer_tier: activeOrSubmitted.assigned_officer_tier,
+      });
+    } else {
+      setActiveDraft(null);
+    }
+  };
 
   // Scroll to bottom on new message or active draft change
   useEffect(() => {
@@ -631,7 +635,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
     try {
       const wasAwaitingProof = awaitingProof;
-      const assessment = await api.vision.uploadEvidence(activeCase.id, file);
+      const assessment = await api.vision.uploadEvidence(activeCase.id, file, language);
       const updatedMsgs = await api.cases.getMessages(activeCase.id);
       const lastMsg = updatedMsgs[updatedMsgs.length - 1];
 
@@ -639,35 +643,20 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
         const enrichedLast: EnrichedMessage = {
           ...lastMsg,
           evidenceAssessment: assessment,
+          role: "assistant",
         };
         setMessages([...updatedMsgs.slice(0, -1), enrichedLast]);
+        if (autoSpeak) {
+          speakReply(lastMsg.content, lastMsg.id);
+        }
       } else {
         setMessages(updatedMsgs);
       }
 
       if (wasAwaitingProof && assessment.is_valid) {
         setAwaitingProof(false);
-        const draftPrompt =
-          language === "hi"
-            ? "फ़ोटो साक्ष्य संलग्न किया गया है, कृपया शिकायत का प्रारूप तैयार करें।"
-            : "Photo proof attached, please proceed to draft the complaint.";
-        const draftResp = await api.cases.chat(activeCase.id, draftPrompt, language, false);
-        const assistantMsg: EnrichedMessage = {
-          id: "resp-proof-" + Date.now(),
-          case_id: activeCase.id,
-          content: draftResp.reply,
-          created_at: new Date().toISOString(),
-          citations: draftResp.citations,
-          role: "assistant",
-        };
-        setMessages((prev) => [...prev, assistantMsg]);
-        if (autoSpeak) {
-          speakReply(draftResp.reply, assistantMsg.id);
-        }
-        if (draftResp.complaint_draft && draftResp.complaint_draft.is_complete) {
-          setActiveDraft(draftResp.complaint_draft);
-        }
       }
+      await syncDraftFromCaseComplaints(activeCase.id);
     } catch (err) {
       console.error("Photo upload error", err);
       const errMsg: EnrichedMessage = {
@@ -1124,17 +1113,6 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
             }}
             className="flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-lg p-1.5 focus-within:border-slate-400 focus-within:bg-white transition-colors max-w-3xl mx-auto"
           >
-            {/* Camera / Photo Button */}
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={loading || uploadingPhoto || voiceProcessing}
-              className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-200/50 rounded-md transition-colors cursor-pointer disabled:opacity-40 shrink-0"
-              title={language === "hi" ? "फ़ोटो साक्ष्य अपलोड करें" : "Attach photo evidence (Camera)"}
-            >
-              <Camera className="w-4 h-4" />
-            </button>
-
             {/* Microphone Button */}
             <button
               type="button"
