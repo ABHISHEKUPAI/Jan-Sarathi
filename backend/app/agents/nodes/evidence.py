@@ -32,7 +32,8 @@ def cv_evidence_agent_node(state: JanSarathiGraphState) -> dict:
         }
 
     # 1. Quality & Blur Assessment
-    assessment = assess_image_quality(media_bytes)
+    category = state.get("category")
+    assessment = assess_image_quality(media_bytes, category=category)
     quality_dict = assessment.model_dump()
 
     existing_entities = state.get("extracted_entities", {}).copy()
@@ -64,7 +65,6 @@ def cv_evidence_agent_node(state: JanSarathiGraphState) -> dict:
         }
 
     # 2. Defect Verification & Confidence Scoring
-    category = state.get("category")
     defect_check = verify_civic_defect(media_bytes, category=category)
     defect_dict = defect_check.model_dump()
 

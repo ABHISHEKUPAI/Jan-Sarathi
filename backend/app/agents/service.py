@@ -195,6 +195,7 @@ def execute_agentic_case_turn(
         "extracted_entities": extracted_entities,
         "citizen_approved": citizen_approved,
         "raw_media_bytes": raw_media_bytes,
+        "evidence_status": None,
         "offer_proof": offer_proof,
         "has_evidence": bool(existing_complaint and existing_complaint.has_evidence),
         "messages": [{"role": "user", "content": user_input}],

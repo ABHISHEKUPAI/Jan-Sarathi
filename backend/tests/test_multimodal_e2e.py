@@ -186,6 +186,18 @@ def test_e2e_blurry_evidence_recovery(client: TestClient, auth_headers: dict, te
     assert sharp_data["is_valid"] is True
     assert sharp_data["quality_verdict"] in ("EXCELLENT", "ACCEPTABLE")
 
+    # Verify the latest assistant reply does not repeat the previous BLURRY rejection
+    with Session(test_engine) as db:
+        messages = db.scalars(
+            select(Message)
+            .where(Message.case_id == uuid.UUID(case_id))
+            .order_by(Message.created_at.desc())
+        ).all()
+        assert messages
+        latest_reply = messages[0].content
+        assert "BLURRY" not in latest_reply
+        assert "धुंधली" not in latest_reply
+
 
 # ---------------------------------------------------------------------------
 # Scenario 3: Selfie / Portrait Defect Mismatch & Recovery

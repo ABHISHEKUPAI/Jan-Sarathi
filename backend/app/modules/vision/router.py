@@ -24,6 +24,10 @@ router = APIRouter(tags=["Evidence & Computer Vision"])
 )
 async def assess_image_endpoint(
     image_file: UploadFile = File(..., description="Evidence image file in JPG or PNG format"),
+    category: str | None = Query(
+        None,
+        description="Optional civic category (e.g. street_lighting allows dark night-time street scenes)",
+    ),
 ) -> ImageQualityAssessment:
     """Pre-flight quality validation for civic evidence photos."""
     content = await image_file.read()
@@ -33,7 +37,7 @@ async def assess_image_endpoint(
             detail="Uploaded image file is empty",
         )
 
-    assessment = assess_image_quality(content)
+    assessment = assess_image_quality(content, category=category)
     return assessment
 
 
@@ -87,7 +91,7 @@ async def upload_case_evidence(
             detail="Uploaded image file is empty",
         )
 
-    assessment = assess_image_quality(content)
+    assessment = assess_image_quality(content, category=case.service_type)
 
     # Pass evidence into LangGraph StateGraph turn to assess quality & extract metadata
     from app.agents.service import execute_agentic_case_turn

@@ -14,8 +14,17 @@ logger = logging.getLogger(__name__)
 
 BLUR_THRESHOLD = 95.0
 LOW_LIGHT_THRESHOLD = 35.0
+STREET_LIGHTING_LOW_LIGHT_THRESHOLD = 4.0
+STREET_LIGHTING_MIN_CONTRAST = 3.0
+STREET_LIGHTING_LOW_LIGHT_BLUR_THRESHOLD = 15.0
 OVEREXPOSED_THRESHOLD = 235.0
 MIN_DIMENSION = 200
+
+
+def _enhance_low_light_gray(gray: np.ndarray) -> np.ndarray:
+    """Apply CLAHE contrast enhancement to a grayscale image for low-light analysis."""
+    clahe = cv2.createCLAHE(clipLimit=3.0, tileGridSize=(8, 8))
+    return clahe.apply(gray)
 
 
 def _convert_dms_to_decimal(dms_tuple: tuple, ref: str) -> float | None:
@@ -78,7 +87,10 @@ def extract_exif_metadata(image_bytes: bytes) -> dict[str, Any]:
     return meta
 
 
-def assess_image_quality(image_bytes: bytes) -> ImageQualityAssessment:
+def assess_image_quality(
+    image_bytes: bytes,
+    category: str | None = None,
+) -> ImageQualityAssessment:
     """Analyze image using OpenCV Laplacian variance, histogram luminance, and EXIF tags."""
     if not image_bytes:
         return ImageQualityAssessment(
@@ -127,14 +139,30 @@ def assess_image_quality(image_bytes: bytes) -> ImageQualityAssessment:
     # Convert to grayscale for variance and brightness evaluation
     gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
 
-    # 1. Laplacian Variance (Focus & Blur metric)
-    laplacian_var = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-    is_blurry = laplacian_var < BLUR_THRESHOLD
-
-    # 2. Mean Brightness (Luminance)
+    # 1. Mean Brightness (Luminance) & Contrast
     mean_brightness = float(np.mean(gray))
+    brightness_std = float(np.std(gray))
     is_low_light = mean_brightness < LOW_LIGHT_THRESHOLD
     is_overexposed = mean_brightness > OVEREXPOSED_THRESHOLD
+
+    is_street_lighting = category == "street_lighting"
+    if is_street_lighting and is_low_light:
+        # Night-time street lighting complaints are legitimately dark; only reject
+        # pitch-black / lens-covered frames lacking meaningful dynamic range.
+        reject_too_dark = (
+            mean_brightness < STREET_LIGHTING_LOW_LIGHT_THRESHOLD
+            and brightness_std < STREET_LIGHTING_MIN_CONTRAST
+        )
+        sharpness_gray = _enhance_low_light_gray(gray)
+        blur_threshold = STREET_LIGHTING_LOW_LIGHT_BLUR_THRESHOLD
+    else:
+        reject_too_dark = is_low_light
+        sharpness_gray = gray
+        blur_threshold = BLUR_THRESHOLD
+
+    # 2. Laplacian Variance (Focus & Blur metric)
+    laplacian_var = float(cv2.Laplacian(sharpness_gray, cv2.CV_64F).var())
+    is_blurry = laplacian_var < blur_threshold
 
     # 3. EXIF Metadata extraction
     exif_meta = extract_exif_metadata(image_bytes)
@@ -149,7 +177,7 @@ def assess_image_quality(image_bytes: bytes) -> ImageQualityAssessment:
             "The photo is out of focus or motion-blurred. Please hold your camera steady and retake."
         )
         is_valid = False
-    elif is_low_light:
+    elif reject_too_dark:
         verdict = "TOO_DARK"
         guidance_hi = (
             "तस्वीर में बहुत अंधेरा है। कृपया पर्याप्त रोशनी या टॉर्च ऑन करके फ़ोटो लें।"
@@ -244,6 +272,8 @@ def verify_civic_defect(
     total_px = ph * pw
 
     gray = cv2.cvtColor(proc_img, cv2.COLOR_BGR2GRAY)
+    if category == "street_lighting" and float(np.mean(gray)) < LOW_LIGHT_THRESHOLD:
+        gray = _enhance_low_light_gray(gray)
     blurred = cv2.GaussianBlur(gray, (5, 5), 0)
 
     # 1. Edge & Contour extraction

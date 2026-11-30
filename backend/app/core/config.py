@@ -23,6 +23,10 @@ class Settings(BaseSettings):
     escalation_unacknowledged_hours: float = 24.0
     escalation_tier2_cooldown_hours: float = 24.0
 
+    # Cloud Speech-to-Text (Groq Whisper large-v3-turbo, optional fallback to local faster-whisper)
+    groq_api_key: str | None = None
+    groq_whisper_model: str = "whisper-large-v3-turbo"
+
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",

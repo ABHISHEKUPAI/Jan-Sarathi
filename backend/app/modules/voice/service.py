@@ -7,9 +7,12 @@ import tempfile
 from collections import OrderedDict
 from collections.abc import AsyncIterator
 
+from app.core.config import settings
 from app.modules.voice.schemas import VoiceTranscriptionResponse
 
 logger = logging.getLogger(__name__)
+
+_GROQ_TRANSCRIPTION_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 
 _whisper_model = None
 
@@ -215,12 +218,95 @@ def _run_whisper_transcribe(
     return text, info
 
 
+def _request_groq_transcription(
+    api_key: str,
+    file_bytes: bytes,
+    filename: str,
+    target_lang: str | None,
+) -> dict:
+    """Call Groq OpenAI-compatible audio transcription API synchronously."""
+    import httpx
+
+    prompt = _PROMPTS.get(target_lang or "auto", _PROMPTS["auto"])
+    data: dict[str, str] = {
+        "model": settings.groq_whisper_model,
+        "response_format": "verbose_json",
+        "temperature": "0",
+        "prompt": prompt,
+    }
+    if target_lang:
+        data["language"] = target_lang
+
+    response = httpx.post(
+        _GROQ_TRANSCRIPTION_URL,
+        headers={"Authorization": f"Bearer {api_key}"},
+        data=data,
+        files={"file": (filename, file_bytes)},
+        timeout=25.0,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def _transcribe_with_groq(
+    api_key: str,
+    file_bytes: bytes,
+    filename: str,
+    normalized_lang: str | None,
+) -> VoiceTranscriptionResponse:
+    """Transcribe speech via Groq Whisper large-v3-turbo with Hindi Devanagari guard."""
+    payload = _request_groq_transcription(
+        api_key=api_key,
+        file_bytes=file_bytes,
+        filename=filename,
+        target_lang=normalized_lang,
+    )
+    transcript = str(payload.get("text") or "").strip()
+    detected_lang = str(payload.get("language") or normalized_lang or "hi").strip().lower()
+    if detected_lang == "hindi":
+        detected_lang = "hi"
+    elif detected_lang == "english":
+        detected_lang = "en"
+    elif detected_lang == "urdu":
+        detected_lang = "ur"
+
+    if (
+        normalized_lang is None
+        and transcript
+        and (
+            detected_lang in _NON_DEVANAGARI_INDIC_LANGS
+            or _ARABIC_SCRIPT_RE.search(transcript)
+        )
+    ):
+        logger.info(
+            "Groq Whisper detected '%s'/Arabic script; re-decoding as Hindi Devanagari.",
+            detected_lang,
+        )
+        payload = _request_groq_transcription(
+            api_key=api_key,
+            file_bytes=file_bytes,
+            filename=filename,
+            target_lang="hi",
+        )
+        transcript = str(payload.get("text") or "").strip()
+        detected_lang = "hi"
+
+    duration = float(payload.get("duration") or 0.0)
+    return VoiceTranscriptionResponse(
+        transcript=transcript,
+        language=detected_lang or "hi",
+        language_probability=1.0,
+        duration_seconds=duration,
+        is_silent=len(transcript) == 0,
+    )
+
+
 def transcribe_audio_file(
     file_bytes: bytes,
     filename: str = "audio.wav",
     language: str | None = None,
 ) -> VoiceTranscriptionResponse:
-    """Transcribe raw audio bytes using faster-whisper.
+    """Transcribe raw audio bytes via Groq Whisper (when configured) or local faster-whisper.
 
     Supports .wav, .mp3, .ogg, .m4a, .webm.
     """
@@ -240,6 +326,21 @@ def transcribe_audio_file(
             duration_seconds=0.0,
             is_silent=True,
         )
+
+    groq_key = (settings.groq_api_key or os.environ.get("GROQ_API_KEY") or "").strip()
+    if groq_key:
+        try:
+            return _transcribe_with_groq(
+                api_key=groq_key,
+                file_bytes=file_bytes,
+                filename=filename,
+                normalized_lang=normalized_lang,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Groq Whisper transcription failed (%s); falling back to local faster-whisper.",
+                exc,
+            )
 
     # Determine suffix from original filename
     _, ext = os.path.splitext(filename)
