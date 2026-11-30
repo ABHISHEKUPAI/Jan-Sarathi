@@ -56,3 +56,7 @@ class SpeechRequest(BaseModel):
         default=None,
         description="Optional language code ('hi', 'hi-IN', 'en', 'en-IN'). Auto-detected if omitted.",
     )
+    concise: bool = Field(
+        default=True,
+        description="Condense long drafts/lists into a brisk 1-2 sentence spoken summary for low latency.",
+    )

@@ -211,8 +211,11 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   const stopSpeech = () => {
     speakRequestSeqRef.current += 1;
     if (audioPlayerRef.current) {
+      audioPlayerRef.current.onended = null;
+      audioPlayerRef.current.onerror = null;
       audioPlayerRef.current.pause();
-      audioPlayerRef.current.currentTime = 0;
+      audioPlayerRef.current.removeAttribute("src");
+      audioPlayerRef.current.load();
     }
     if (audioUrlRef.current) {
       URL.revokeObjectURL(audioUrlRef.current);
@@ -275,26 +278,21 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
     setSpeakingMsgId(msgId);
 
     try {
-      const mp3Blob = await api.voice.speak(cleaned, targetLang);
-      if (reqId !== speakRequestSeqRef.current) return;
-
-      const url = URL.createObjectURL(mp3Blob);
-      audioUrlRef.current = url;
-
+      const streamUrl = api.voice.getStreamUrl(cleaned, targetLang, true);
       if (!audioPlayerRef.current) {
         audioPlayerRef.current = new Audio();
       }
       const audio = audioPlayerRef.current;
-      audio.src = url;
+      audio.src = streamUrl;
       audio.onended = () => {
         if (reqId === speakRequestSeqRef.current) {
           setSpeakingMsgId(null);
         }
       };
       audio.onerror = () => {
-        if (reqId === speakRequestSeqRef.current) {
-          setSpeakingMsgId(null);
-        }
+        if (reqId !== speakRequestSeqRef.current) return;
+        console.warn("Streaming TTS playback error; falling back to browser speechSynthesis.");
+        speakWithBrowserFallback(cleaned, targetLang);
       };
       await audio.play();
     } catch (err) {

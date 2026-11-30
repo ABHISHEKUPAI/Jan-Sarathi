@@ -3,6 +3,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.agents.service import execute_agentic_case_turn
@@ -15,7 +16,11 @@ from app.modules.voice.schemas import (
     VoiceTranscriptionResponse,
     VoiceTurnResponse,
 )
-from app.modules.voice.service import synthesize_speech_bytes, transcribe_audio_file
+from app.modules.voice.service import (
+    stream_speech_chunks,
+    synthesize_speech_bytes,
+    transcribe_audio_file,
+)
 
 router = APIRouter(tags=["Voice & Audio Processing"])
 
@@ -136,6 +141,7 @@ async def synthesize_speech_endpoint(
         audio_bytes = await synthesize_speech_bytes(
             text=payload.text,
             language=payload.language,
+            concise=payload.concise,
         )
     except Exception as exc:
         raise HTTPException(
@@ -151,6 +157,30 @@ async def synthesize_speech_endpoint(
 
     return Response(
         content=audio_bytes,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get(
+    "/voice/stream",
+    summary="Stream low-latency Hindi or English MP3 speech chunks directly to browser <audio>",
+    dependencies=[Depends(heavy_media_limiter)],
+)
+async def stream_speech_endpoint(
+    text: str = Query(..., min_length=1, max_length=3000),
+    language: str | None = Query(default=None),
+    concise: bool = Query(default=True),
+) -> StreamingResponse:
+    """Stream MP3 audio frames as edge-tts produces them to minimize time-to-first-audio."""
+    if not text.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No speakable text provided",
+        )
+
+    return StreamingResponse(
+        stream_speech_chunks(text=text, language=language, concise=concise),
         media_type="audio/mpeg",
         headers={"Cache-Control": "no-store"},
     )

@@ -159,3 +159,73 @@ def test_voice_speak_endpoint_returns_mp3_audio(client):
     assert res.headers["content-type"].startswith("audio/mpeg")
     assert res.content == b"ID3dummyMP3audioBytes"
     mock_tts.assert_awaited_once()
+
+
+def test_summarize_text_for_speech_condenses_long_legal_drafts():
+    """Long structured Section-4 drafts should condense into crisp 1-2 sentence summaries."""
+    from app.modules.voice.service import summarize_text_for_speech
+
+    hindi_draft = (
+        "आपकी शिकायत का वैधानिक प्रारूप तैयार है। कृपया विवरण जांचें:\n"
+        "• विभाग: जयपुर नगर निगम\n"
+        "• श्रेणी: streetlight\n"
+        "Draft Statement: मानसरोवर सेक्टर 3 में पिछले चार दिनों से स्ट्रीट लाइट बंद है "
+        + ("अतिरिक्त विवरण " * 30)
+    )
+    hindi_spoken = summarize_text_for_speech(hindi_draft, concise=True)
+    assert len(hindi_spoken) < 120
+    assert "प्रारूप तैयार है" in hindi_spoken
+
+    english_draft = (
+        "Your formal complaint draft is ready for review:\n"
+        "• Authority: JMC Greater\n"
+        "Draft Statement: Streetlight pole 12 in Ward 24 has been non-functional for 5 days. "
+        + ("Extra legal details for portal filing. " * 20)
+    )
+    english_spoken = summarize_text_for_speech(english_draft, concise=True)
+    assert len(english_spoken) < 120
+    assert "draft is ready" in english_spoken.lower()
+
+    short_question = "Which ward number or landmark is affected?"
+    assert summarize_text_for_speech(short_question, concise=True) == short_question
+
+
+def test_voice_stream_endpoint_streams_mp3_and_hits_cache(client):
+    """GET /api/v1/voice/stream yields MP3 chunks immediately and reuses the LRU cache."""
+    from app.modules.voice import service as voice_service
+
+    voice_service._TTS_CACHE.clear()
+    fake_chunks = [
+        {"type": "audio", "data": b"ID3chunk1"},
+        {"type": "audio", "data": b"chunk2MP3"},
+    ]
+
+    class _FakeCommunicator:
+        def __init__(self, text, voice, rate=None):
+            self.text = text
+            self.voice = voice
+            self.rate = rate
+
+        async def stream(self):
+            for item in fake_chunks:
+                yield item
+
+    with patch("edge_tts.Communicate", side_effect=_FakeCommunicator) as mock_comm:
+        first = client.get(
+            "/api/v1/voice/stream",
+            params={"text": "मानसरोवर में कौन सा वार्ड है?", "language": "hi-IN"},
+        )
+        assert first.status_code == 200
+        assert first.headers["content-type"].startswith("audio/mpeg")
+        assert first.content == b"ID3chunk1chunk2MP3"
+        assert mock_comm.call_count == 1
+        assert mock_comm.call_args.args[1] == "hi-IN-SwaraNeural"
+
+        # Second identical request must be served from the in-memory TTS cache without calling edge_tts
+        second = client.get(
+            "/api/v1/voice/stream",
+            params={"text": "मानसरोवर में कौन सा वार्ड है?", "language": "hi-IN"},
+        )
+        assert second.status_code == 200
+        assert second.content == b"ID3chunk1chunk2MP3"
+        assert mock_comm.call_count == 1

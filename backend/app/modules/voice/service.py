@@ -1,9 +1,11 @@
-"""Whisper speech-to-text service for citizen voice inputs."""
+"""Whisper speech-to-text and streaming neural TTS service for citizen voice inputs."""
 
 import logging
 import os
 import re
 import tempfile
+from collections import OrderedDict
+from collections.abc import AsyncIterator
 
 from app.modules.voice.schemas import VoiceTranscriptionResponse
 
@@ -50,6 +52,10 @@ _VOICE_MAP = {
     "hi": "hi-IN-SwaraNeural",
     "en": "en-IN-NeerjaNeural",
 }
+_TTS_RATE = "+12%"
+_TTS_CACHE_MAX_ENTRIES = 64
+_TTS_CACHE: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[।.!?])\s+")
 
 
 def clean_text_for_speech(text: str) -> str:
@@ -60,30 +66,125 @@ def clean_text_for_speech(text: str) -> str:
     return cleaned[:1800]
 
 
-async def synthesize_speech_bytes(
+def summarize_text_for_speech(text: str, concise: bool = True) -> str:
+    """Return a low-latency spoken form, condensing long structured drafts."""
+    cleaned = clean_text_for_speech(text)
+    if not cleaned or not concise:
+        return cleaned
+
+    lower = cleaned.lower()
+    if "आपकी शिकायत का वैधानिक प्रारूप तैयार है" in cleaned or "प्रारूप तैयार है" in cleaned:
+        return "आपकी शिकायत का प्रारूप तैयार है। कृपया विवरण जांच कर जमा करने की स्वीकृति दें।"
+    if (
+        "formal complaint draft is ready" in lower
+        or ("draft statement:" in lower and "authority:" in lower)
+    ):
+        return (
+            "Your formal complaint draft is ready. "
+            "Please review the details and click Approve to submit."
+        )
+
+    if len(cleaned) <= 240:
+        return cleaned
+
+    sentences = _SENTENCE_SPLIT_RE.split(cleaned)
+    selected: list[str] = []
+    total_len = 0
+    for sentence in sentences:
+        part = sentence.strip()
+        if not part:
+            continue
+        projected = total_len + (1 if selected else 0) + len(part)
+        if projected <= 240:
+            selected.append(part)
+            total_len = projected
+        else:
+            break
+        if len(selected) >= 2:
+            break
+
+    if selected:
+        return " ".join(selected)
+    return cleaned[:240].rsplit(" ", 1)[0].strip() or cleaned[:240]
+
+
+def _select_tts_voice(spoken_text: str, language: str | None = None) -> str:
+    """Choose Swara (hi-IN) when Devanagari or Hindi tag is detected, else Neerja (en-IN)."""
+    if _DEVANAGARI_RE.search(spoken_text):
+        return _VOICE_MAP["hi"]
+    if language and language.strip().lower().startswith("hi"):
+        return _VOICE_MAP["hi"]
+    return _VOICE_MAP["en"]
+
+
+def _get_cached_tts(cache_key: tuple[str, str]) -> bytes | None:
+    """Fetch cached MP3 bytes and refresh LRU position."""
+    cached = _TTS_CACHE.get(cache_key)
+    if cached is not None:
+        _TTS_CACHE.move_to_end(cache_key)
+    return cached
+
+
+def _put_cached_tts(cache_key: tuple[str, str], audio_bytes: bytes) -> None:
+    """Store synthesized MP3 bytes in a bounded LRU cache."""
+    if not audio_bytes:
+        return
+    _TTS_CACHE[cache_key] = audio_bytes
+    _TTS_CACHE.move_to_end(cache_key)
+    while len(_TTS_CACHE) > _TTS_CACHE_MAX_ENTRIES:
+        _TTS_CACHE.popitem(last=False)
+
+
+async def stream_speech_chunks(
     text: str,
     language: str | None = None,
-) -> bytes:
-    """Synthesize natural Indian Hindi or English MP3 speech via edge-tts."""
-    cleaned = clean_text_for_speech(text)
-    if not cleaned:
-        return b""
+    concise: bool = True,
+) -> AsyncIterator[bytes]:
+    """Yield MP3 audio chunks immediately as edge-tts frames arrive or from cache."""
+    spoken_text = summarize_text_for_speech(text, concise=concise)
+    if not spoken_text:
+        return
 
-    use_hindi = False
-    if _DEVANAGARI_RE.search(cleaned):
-        use_hindi = True
-    elif language and language.strip().lower().startswith("hi"):
-        use_hindi = True
-
-    voice_name = _VOICE_MAP["hi" if use_hindi else "en"]
+    voice_name = _select_tts_voice(spoken_text, language)
+    cache_key = (spoken_text, voice_name)
+    cached = _get_cached_tts(cache_key)
+    if cached is not None:
+        yield cached
+        return
 
     import edge_tts
 
-    communicator = edge_tts.Communicate(cleaned, voice_name)
+    communicator = edge_tts.Communicate(spoken_text, voice_name, rate=_TTS_RATE)
     chunks: list[bytes] = []
     async for item in communicator.stream():
         if item.get("type") == "audio" and item.get("data"):
-            chunks.append(item["data"])
+            chunk = item["data"]
+            chunks.append(chunk)
+            yield chunk
+
+    if chunks:
+        _put_cached_tts(cache_key, b"".join(chunks))
+
+
+async def synthesize_speech_bytes(
+    text: str,
+    language: str | None = None,
+    concise: bool = True,
+) -> bytes:
+    """Synthesize natural Indian Hindi or English MP3 speech via edge-tts."""
+    spoken_text = summarize_text_for_speech(text, concise=concise)
+    if not spoken_text:
+        return b""
+
+    voice_name = _select_tts_voice(spoken_text, language)
+    cache_key = (spoken_text, voice_name)
+    cached = _get_cached_tts(cache_key)
+    if cached is not None:
+        return cached
+
+    chunks: list[bytes] = []
+    async for chunk in stream_speech_chunks(text=text, language=language, concise=concise):
+        chunks.append(chunk)
     return b"".join(chunks)
 
 

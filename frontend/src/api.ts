@@ -195,14 +195,25 @@ export const api = {
         body: formData,
       });
     },
-    speak: async (text: string, language?: string): Promise<Blob> => {
+    getStreamUrl: (text: string, language?: string, concise = true): string => {
+      const limit = concise ? 450 : 1200;
+      const params = new URLSearchParams({
+        text: text.slice(0, limit),
+        concise: String(concise),
+      });
+      if (language) {
+        params.set("language", language);
+      }
+      return `${API_BASE}/voice/stream?${params.toString()}`;
+    },
+    speak: async (text: string, language?: string, concise = true): Promise<Blob> => {
       const res = await fetch(`${API_BASE}/voice/speak`, {
         method: "POST",
         headers: {
           ...getAuthHeader(),
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ text, language }),
+        body: JSON.stringify({ text, language, concise }),
       });
       if (!res.ok) {
         throw new Error(`TTS request failed with status ${res.status}`);
