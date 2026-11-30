@@ -382,3 +382,57 @@ def test_verify_defect_endpoint_empty_file(client: TestClient):
     response = client.post("/api/v1/vision/verify-defect", files=files)
     assert response.status_code == 400
 
+
+def _create_dark_street_image(width: int = 300, height: int = 300) -> bytes:
+    """Create a dark night-time street scene with a visible streetlight pole silhouette."""
+    arr = np.full((height, width, 3), 12, dtype=np.uint8)
+    # Faint road/horizon gradient and pole silhouette
+    arr[height // 2 :, :, :] = 18
+    cv2.rectangle(arr, (width // 2 - 4, 40), (width // 2 + 4, height - 20), (45, 45, 45), -1)
+    cv2.rectangle(arr, (width // 2 - 4, 40), (width // 2 + 35, 52), (55, 55, 55), -1)
+    # Distant faint window/ambient light dot
+    cv2.circle(arr, (width // 4, height // 2 - 15), 5, (70, 70, 50), -1)
+    img = Image.fromarray(arr)
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=92)
+    return buf.getvalue()
+
+
+def test_assess_dark_street_lighting_allowed():
+    """Night-time dark street photo should pass quality checks for street_lighting."""
+    dark_street_bytes = _create_dark_street_image()
+
+    # Still rejected for non-lighting categories
+    non_lighting = assess_image_quality(dark_street_bytes, category="road_defects")
+    assert not non_lighting.is_valid
+    assert non_lighting.is_low_light
+
+    # Accepted for street_lighting
+    lighting = assess_image_quality(dark_street_bytes, category="street_lighting")
+    assert lighting.is_valid
+    assert lighting.is_low_light
+    assert lighting.quality_verdict in ("EXCELLENT", "ACCEPTABLE")
+
+    # Pitch-black / lens-covered frame must still be rejected even for street_lighting
+    pitch_black = np.zeros((300, 300, 3), dtype=np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(pitch_black).save(buf, format="JPEG", quality=92)
+    black_result = assess_image_quality(buf.getvalue(), category="street_lighting")
+    assert not black_result.is_valid
+
+
+def test_cv_evidence_agent_node_dark_street_lighting():
+    """Evidence agent node should allow dark street photos for street_lighting complaints."""
+    dark_street_bytes = _create_dark_street_image()
+    state = {
+        "raw_media_bytes": dark_street_bytes,
+        "category": "street_lighting",
+        "language_code": "en",
+        "extracted_entities": {},
+    }
+    result = cv_evidence_agent_node(state)
+    assert result["has_evidence"] is True
+    assert result["evidence_status"] == "valid"
+    assert result["next_step"] == "supervisor"
+
+
