@@ -51,29 +51,29 @@ export const AdminAuthView: React.FC<AdminAuthViewProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 bg-slate-950 text-slate-100">
+    <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8 bg-[#0b0e14] text-zinc-100">
       <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
         {/* Left: Authority Mandate */}
         <div className="space-y-6 text-left">
           <button
             type="button"
             onClick={onSwitchToCitizen}
-            className="inline-flex items-center space-x-1.5 text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
+            className="inline-flex items-center space-x-1.5 text-xs text-zinc-400 hover:text-zinc-100 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Citizen Portal</span>
           </button>
 
-          <div className="inline-flex items-center space-x-2 px-3 py-1 bg-amber-500/10 border border-amber-400/30 text-amber-300 text-xs font-semibold rounded-full">
-            <Building2 className="w-3.5 h-3.5 text-amber-400" />
+          <div className="inline-flex items-center space-x-2 px-3 py-1 bg-amber-950/50 border border-amber-800/50 text-amber-200 text-xs font-medium rounded-full">
+            <Building2 className="w-3.5 h-3.5 text-amber-300/85" />
             <span>Jaipur Municipal Corporation • Command Console</span>
           </div>
 
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight leading-tight">
+            <h1 className="text-2xl sm:text-3xl font-bold text-zinc-100 tracking-tight leading-tight">
               Government Official &amp; Authority Portal
             </h1>
-            <p className="mt-2 text-sm text-slate-300 leading-relaxed">
+            <p className="mt-2 text-sm text-zinc-400 leading-relaxed">
               Resolve citizen grievances in respective area priority order, enforce Rajasthan Public
               Services Guarantee Act 2011 timelines, and monitor official responsiveness across
               departments.
@@ -81,26 +81,26 @@ export const AdminAuthView: React.FC<AdminAuthViewProps> = ({
           </div>
 
           <div className="space-y-3 pt-1">
-            <div className="flex items-start space-x-3 p-3.5 bg-slate-900/90 border border-slate-800 rounded-lg">
-              <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+            <div className="flex items-start space-x-3 p-3.5 bg-[#12161f] border border-zinc-800/90 rounded-lg">
+              <ShieldCheck className="w-5 h-5 text-emerald-400/80 shrink-0 mt-0.5" />
               <div>
-                <h4 className="text-xs font-bold text-white">
+                <h4 className="text-xs font-semibold text-zinc-100">
                   Respective Area Priority Dispatch
                 </h4>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-[11px] text-zinc-400 mt-0.5">
                   Zones &amp; wards automatically ranked by SLA breach risk, 181 escalations, verified
                   photo evidence, and chronic repeat clusters.
                 </p>
               </div>
             </div>
 
-            <div className="flex items-start space-x-3 p-3.5 bg-slate-900/90 border border-slate-800 rounded-lg">
-              <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <div className="flex items-start space-x-3 p-3.5 bg-[#12161f] border border-zinc-800/90 rounded-lg">
+              <ShieldAlert className="w-5 h-5 text-rose-400/80 shrink-0 mt-0.5" />
               <div>
-                <h4 className="text-xs font-bold text-white">
+                <h4 className="text-xs font-semibold text-zinc-100">
                   Official Inaction &amp; Repeat-Complaint Watchlist
                 </h4>
-                <p className="text-[11px] text-slate-400 mt-0.5">
+                <p className="text-[11px] text-zinc-400 mt-0.5">
                   Tracks officials failing to take action despite repeated complaints, enabling
                   show-cause notices and instant reassignment.
                 </p>
@@ -110,26 +110,26 @@ export const AdminAuthView: React.FC<AdminAuthViewProps> = ({
         </div>
 
         {/* Right: Sign In Card */}
-        <div className="w-full max-w-md mx-auto bg-white text-slate-900 rounded-xl shadow-2xl border border-slate-200 overflow-hidden">
-          <div className="px-6 py-5 border-b border-slate-100 bg-slate-50">
+        <div className="w-full max-w-md mx-auto bg-[#12161f] text-zinc-100 rounded-xl shadow-2xl border border-zinc-800/90 overflow-hidden">
+          <div className="px-6 py-5 border-b border-zinc-800/80 bg-[#161b25]">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-semibold text-zinc-100">
                   Official Authority Sign In
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-zinc-400 mt-0.5">
                   Restricted to verified municipal &amp; supervisory officers
                 </p>
               </div>
-              <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center">
-                <ShieldCheck className="w-5 h-5 text-amber-400" />
+              <div className="w-9 h-9 rounded-lg bg-[#1d2432] border border-zinc-700/80 text-zinc-100 flex items-center justify-center">
+                <ShieldCheck className="w-5 h-5 text-amber-300/85" />
               </div>
             </div>
           </div>
 
           <div className="p-6 space-y-4">
             {error && (
-              <div className="flex items-start space-x-2 p-3 text-xs bg-rose-50 border border-rose-200 text-rose-700 rounded-lg">
+              <div className="flex items-start space-x-2 p-3 text-xs bg-rose-950/50 border border-rose-800/60 text-rose-200 rounded-lg">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{error}</span>
               </div>
@@ -137,7 +137,7 @@ export const AdminAuthView: React.FC<AdminAuthViewProps> = ({
 
             {/* Quick Demo Credentials for Evaluation */}
             <div className="space-y-2">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                 Pilot Demo Logins
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -147,12 +147,12 @@ export const AdminAuthView: React.FC<AdminAuthViewProps> = ({
                   onClick={() =>
                     performLogin("commissioner@jaipurmc.gov.in", "Commissioner@JMC2026")
                   }
-                  className="text-left p-2.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100/80 transition-colors cursor-pointer disabled:opacity-50"
+                  className="text-left p-2.5 rounded-lg border border-amber-800/50 bg-amber-950/35 hover:bg-amber-950/55 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <span className="block text-[11px] font-bold text-amber-900">
+                  <span className="block text-[11px] font-semibold text-amber-200">
                     Main Authority
                   </span>
-                  <span className="block text-[10px] text-amber-700">
+                  <span className="block text-[10px] text-amber-300/75">
                     Municipal Commissioner
                   </span>
                 </button>
@@ -162,12 +162,12 @@ export const AdminAuthView: React.FC<AdminAuthViewProps> = ({
                   onClick={() =>
                     performLogin("je.lighting.mansarovar@jaipurmc.gov.in", "Official@JMC2026")
                   }
-                  className="text-left p-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-50"
+                  className="text-left p-2.5 rounded-lg border border-zinc-800 bg-[#181e29] hover:bg-zinc-800 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <span className="block text-[11px] font-bold text-slate-900">
+                  <span className="block text-[11px] font-semibold text-zinc-100">
                     Zone Official
                   </span>
-                  <span className="block text-[10px] text-slate-600">
+                  <span className="block text-[10px] text-zinc-400">
                     JE Lighting (Mansarovar)
                   </span>
                 </button>
@@ -175,44 +175,44 @@ export const AdminAuthView: React.FC<AdminAuthViewProps> = ({
             </div>
 
             <div className="flex items-center my-2">
-              <div className="flex-1 border-t border-slate-200" />
-              <span className="px-3 text-[10px] text-slate-400 uppercase font-semibold tracking-wider">
+              <div className="flex-1 border-t border-zinc-800" />
+              <span className="px-3 text-[10px] text-zinc-400 uppercase font-semibold tracking-wider">
                 Official Credentials
               </span>
-              <div className="flex-1 border-t border-slate-200" />
+              <div className="flex-1 border-t border-zinc-800" />
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-zinc-300 mb-1">
                   Government Email
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Mail className="w-4 h-4 text-zinc-500 absolute left-3 top-2.5" />
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="officer@jaipurmc.gov.in"
-                    className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-slate-900 focus:border-slate-900 bg-white"
+                    className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-zinc-700 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-zinc-500 focus:border-zinc-500 bg-[#181e29] text-zinc-100 placeholder:text-zinc-500"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-zinc-300 mb-1">
                   Password
                 </label>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <Lock className="w-4 h-4 text-zinc-500 absolute left-3 top-2.5" />
                   <input
                     type="password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-slate-900 focus:border-slate-900 bg-white"
+                    className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm border border-zinc-700 rounded-lg focus:outline-hidden focus:ring-1 focus:ring-zinc-500 focus:border-zinc-500 bg-[#181e29] text-zinc-100 placeholder:text-zinc-500"
                   />
                 </div>
               </div>
@@ -220,7 +220,7 @@ export const AdminAuthView: React.FC<AdminAuthViewProps> = ({
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full flex items-center justify-center space-x-2 py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-medium text-xs sm:text-sm rounded-lg transition-colors disabled:opacity-50 shadow-xs cursor-pointer"
+                className="w-full flex items-center justify-center space-x-2 py-2.5 px-4 bg-[#1d2432] hover:bg-[#263042] text-zinc-100 border border-zinc-700 font-medium text-xs sm:text-sm rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -233,7 +233,7 @@ export const AdminAuthView: React.FC<AdminAuthViewProps> = ({
               </button>
             </form>
 
-            <p className="text-[11px] text-slate-500 text-center pt-2 border-t border-slate-100">
+            <p className="text-[11px] text-zinc-400 text-center pt-2 border-t border-zinc-800/80">
               Official accounts are provisioned exclusively by the Main Authority administrator.
             </p>
           </div>

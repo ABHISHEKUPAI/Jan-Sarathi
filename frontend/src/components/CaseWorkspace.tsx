@@ -726,14 +726,14 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col h-[calc(100vh-4rem)] bg-white overflow-hidden">
+    <div className="flex-1 flex flex-col h-[calc(100vh-4rem)] bg-[#0b0e14] overflow-hidden">
       {/* Top Bar / Header */}
-      <div className="px-4 sm:px-6 py-2.5 border-b border-slate-200 bg-white flex items-center justify-between shrink-0">
+      <div className="px-4 sm:px-6 py-2.5 border-b border-zinc-800/90 bg-[#11151e] flex items-center justify-between shrink-0">
         <div className="flex items-center space-x-3">
           {onToggleSidebar && (
             <button
               onClick={onToggleSidebar}
-              className="p-1.5 -ml-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+              className="p-1.5 -ml-1 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/70 rounded-md transition-colors"
               title="Open Cases Drawer"
             >
               <Menu className="w-4 h-4" />
@@ -742,16 +742,16 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
           <div>
             <div className="flex items-center space-x-2">
-              <h2 className="text-sm font-semibold text-slate-900 line-clamp-1">
+              <h2 className="text-sm font-semibold text-zinc-100 line-clamp-1">
                 {currentCase ? currentCase.title : language === "hi" ? "जन सारथी नागरिक संवाद" : "Jan Sarathi AI Assistant"}
               </h2>
               {currentCase && (
-                <span className="text-[10px] font-mono text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                <span className="text-[10px] font-mono text-zinc-400 bg-[#181e29] border border-zinc-800 px-1.5 py-0.5 rounded">
                   #{currentCase.id.slice(0, 8)}
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-[11px] text-zinc-400 mt-0.5">
               Jaipur Municipal Corporation • Rajasthan Guaranteed Delivery of Public Services Act 2011
             </p>
           </div>
@@ -786,8 +786,8 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
             }}
             className={`inline-flex items-center space-x-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md border transition-colors cursor-pointer ${
               autoSpeak
-                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                : "bg-slate-50 border-slate-200 text-slate-500 hover:text-slate-800"
+                ? "bg-emerald-950/60 border-emerald-800/60 text-emerald-200"
+                : "bg-[#181e29] border-zinc-800 text-zinc-400 hover:text-zinc-200"
             }`}
             title={
               language === "hi"
@@ -796,9 +796,9 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
             }
           >
             {autoSpeak ? (
-              <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+              <Volume2 className="w-3.5 h-3.5 text-emerald-400/85" />
             ) : (
-              <VolumeX className="w-3.5 h-3.5 text-slate-400" />
+              <VolumeX className="w-3.5 h-3.5 text-zinc-400" />
             )}
             <span className="hidden sm:inline">
               {language === "hi"
@@ -814,7 +814,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
           {activeDraft?.status === "submitted" && (
             <button
               onClick={() => onOpenTracking(activeDraft.id)}
-              className="flex items-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-3 py-1.5 rounded-md shadow-2xs transition-colors cursor-pointer"
+              className="flex items-center space-x-1.5 bg-[#1d2432] hover:bg-[#263042] text-zinc-100 border border-zinc-700 text-xs font-medium px-3 py-1.5 rounded-md transition-colors cursor-pointer"
             >
               <ExternalLink className="w-3 h-3" />
               <span>{language === "hi" ? "स्थिति देखें" : "Track Status"}</span>
@@ -824,22 +824,22 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
       </div>
 
       {/* Main Conversation Stream */}
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-slate-50/50">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-[#0b0e14]">
         {messages.length === 0 ? (
-          /* ChatGPT-style Welcome & Prompt Hero */
-          <div className="max-w-2xl mx-auto py-8 sm:py-12 px-4 text-center">
-            <div className="w-12 h-12 rounded-xl bg-slate-900 text-white flex items-center justify-center mx-auto mb-4 shadow-sm">
-              <Sparkles className="w-6 h-6 text-emerald-400" />
+          /* Clean Welcome Hero */
+          <div className="max-w-2xl mx-auto py-12 sm:py-16 px-4 text-center">
+            <div className="w-12 h-12 rounded-xl bg-[#161b25] border border-zinc-800 text-zinc-100 flex items-center justify-center mx-auto mb-4">
+              <Sparkles className="w-6 h-6 text-emerald-400/80" />
             </div>
 
-            <h3 className="text-lg font-bold text-slate-900 tracking-tight">
+            <h3 className="text-lg font-semibold text-zinc-100 tracking-tight">
               {language === "hi" ? "जन सारथी (Jan Sarathi)" : "Jan Sarathi (जन सारथी)"}
             </h3>
 
-            <p className="text-xs text-slate-600 mt-2 max-w-lg mx-auto leading-relaxed">
+            <p className="text-xs text-zinc-400 mt-2 max-w-lg mx-auto leading-relaxed">
               {language === "hi"
-                ? "जयपुर नगर निगम एवं राज्य जन सेवाओं के लिए आपका संवादात्मक सहायक। अपनी समस्या नीचे लिखें, माइक से बोलें, या फ़ोटो खींचें। हमारा एजेंटिक सिस्टम स्वतः संबंधित विभाग और समय-सीमा निर्धारित करेगा।"
-                : "Your conversational assistant for Jaipur Municipal Corporation and public services. Simply describe your problem below, tap the mic to speak in Hindi or English, or attach a photo. No forms or category dropdowns required."}
+                ? "जयपुर नगर निगम एवं राज्य जन सेवाओं के लिए आपका संवादात्मक सहायक। अपनी समस्या नीचे लिखें या माइक से बोलें। हमारा एजेंटिक सिस्टम स्वतः संबंधित विभाग और समय-सीमा निर्धारित करेगा।"
+                : "Your conversational assistant for Jaipur Municipal Corporation and public services. Simply describe your problem below or tap the mic to speak in Hindi or English. No forms or category dropdowns required."}
             </p>
           </div>
         ) : (
@@ -862,14 +862,14 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                   <div
                     className={`max-w-xl rounded-xl px-4 py-3 text-xs leading-relaxed ${
                       isUser
-                        ? "bg-slate-900 text-white font-normal"
-                        : "bg-white border border-slate-200 text-slate-800 shadow-2xs"
+                        ? "bg-[#1e2636] border border-zinc-700/80 text-zinc-100 font-normal"
+                        : "bg-[#12161f] border border-zinc-800/90 text-zinc-200"
                     }`}
                   >
                     {!isUser && (
-                      <div className="flex items-center justify-between mb-1.5 text-slate-500 font-medium text-[11px] border-b border-slate-100 pb-1">
+                      <div className="flex items-center justify-between mb-1.5 text-zinc-400 font-medium text-[11px] border-b border-zinc-800/80 pb-1">
                         <div className="flex items-center space-x-1.5">
-                          <ShieldCheck className="w-3.5 h-3.5 text-slate-700" />
+                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-400/80" />
                           <span>Jan Sarathi Assistant</span>
                         </div>
                         <button
@@ -879,13 +879,13 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                               ? stopSpeech()
                               : speakReply(m.content, m.id)
                           }
-                          className="inline-flex items-center space-x-1 text-[10px] font-semibold text-slate-500 hover:text-slate-900 px-1.5 py-0.5 rounded hover:bg-slate-100 cursor-pointer"
+                          className="inline-flex items-center space-x-1 text-[10px] font-semibold text-zinc-400 hover:text-zinc-100 px-1.5 py-0.5 rounded hover:bg-zinc-800 cursor-pointer"
                           title={speakingMsgId === m.id ? "Stop speaking" : "Listen aloud"}
                         >
                           {speakingMsgId === m.id ? (
                             <>
-                              <Square className="w-2.5 h-2.5 text-rose-600 fill-current" />
-                              <span className="text-rose-600">Stop</span>
+                              <Square className="w-2.5 h-2.5 text-rose-400 fill-current" />
+                              <span className="text-rose-300">Stop</span>
                             </>
                           ) : (
                             <>
@@ -900,13 +900,13 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
                     {/* OpenCV Evidence Assessment Card if attached to turn */}
                     {m.evidenceAssessment && (
-                      <div className="mt-2.5 pt-2 border-t border-slate-100 text-[11px] space-y-1">
+                      <div className="mt-2.5 pt-2 border-t border-zinc-800 text-[11px] space-y-1">
                         <div className="flex items-center space-x-2">
                           <span
                             className={`inline-flex items-center font-semibold px-1.5 py-0.5 rounded text-[10px] ${
                               m.evidenceAssessment.is_valid
-                                ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
-                                : "bg-amber-50 text-amber-800 border border-amber-200"
+                                ? "bg-emerald-950/60 text-emerald-300 border border-emerald-800/60"
+                                : "bg-amber-950/60 text-amber-200 border border-amber-800/60"
                             }`}
                           >
                             {m.evidenceAssessment.is_valid ? (
@@ -916,14 +916,14 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                             )}
                             {m.evidenceAssessment.quality_verdict}
                           </span>
-                          <span className="text-slate-500 text-[10px]">
+                          <span className="text-zinc-400 text-[10px]">
                             Focus Score: {Math.round(m.evidenceAssessment.blur_score)}
                           </span>
                         </div>
 
                         {m.evidenceAssessment.has_exif_gps && (
-                          <div className="flex items-center text-slate-600 text-[10px]">
-                            <MapPin className="w-3 h-3 mr-1 text-slate-400" />
+                          <div className="flex items-center text-zinc-400 text-[10px]">
+                            <MapPin className="w-3 h-3 mr-1 text-zinc-500" />
                             GPS Tagged: {m.evidenceAssessment.gps_latitude?.toFixed(4)}°N,{" "}
                             {m.evidenceAssessment.gps_longitude?.toFixed(4)}°E
                           </div>
@@ -935,14 +935,14 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
                 {/* Inline Legal Source Citation */}
                 {m.citations && m.citations.length > 0 && (
-                  <div className="max-w-xl bg-slate-100/70 border border-slate-200 rounded-lg p-2.5 text-[11px] text-slate-700 ml-0 mr-auto">
-                    <span className="font-semibold text-slate-900 block mb-1 flex items-center">
-                      <FileCheck className="w-3.5 h-3.5 mr-1 text-slate-700" />
+                  <div className="max-w-xl bg-[#141923] border border-zinc-800 rounded-lg p-2.5 text-[11px] text-zinc-300 ml-0 mr-auto">
+                    <span className="font-semibold text-zinc-200 block mb-1 flex items-center">
+                      <FileCheck className="w-3.5 h-3.5 mr-1 text-zinc-400" />
                       {language === "hi" ? "आधिकारिक संदर्भ (Citizen Charter):" : "Official Legal Reference:"}
                     </span>
                     {m.citations.map((c, cIdx) => (
                       <div key={cIdx} className="flex items-center justify-between text-[11px] mt-0.5">
-                        <span className="line-clamp-1">
+                        <span className="line-clamp-1 text-zinc-400">
                           {c.document_title} {c.heading_path && `(${c.heading_path})`}
                         </span>
                         {c.source_url && (
@@ -950,7 +950,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                             href={c.source_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="text-slate-900 underline flex items-center ml-2 shrink-0 font-medium"
+                            className="text-zinc-200 hover:text-white underline flex items-center ml-2 shrink-0 font-medium"
                           >
                             Source <ExternalLink className="w-2.5 h-2.5 ml-0.5" />
                           </a>
@@ -966,9 +966,9 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
         {/* Optional Proof Upload vs. Proceed Without Proof Actions */}
         {awaitingProof && !activeDraft && (
-          <div className="max-w-2xl mx-auto my-2 p-3.5 bg-amber-50/90 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
-            <div className="text-xs text-amber-950">
-              <span className="font-semibold">
+          <div className="max-w-2xl mx-auto my-2 p-3.5 bg-[#161a24] border border-amber-800/50 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs text-amber-200/90">
+              <span className="font-medium">
                 {language === "hi"
                   ? "प्रमाण जोड़ने से आपकी शिकायत की प्राथमिकता बढ़ जाती है।"
                   : "Uploading photo proof increases your complaint's priority."}
@@ -979,9 +979,9 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                 type="button"
                 disabled={uploadingPhoto || loading}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-md shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center space-x-1.5 bg-[#1f2736] hover:bg-[#283245] text-zinc-100 border border-zinc-700 text-xs font-semibold px-3.5 py-2 rounded-md transition-colors cursor-pointer disabled:opacity-50"
               >
-                <Camera className="w-3.5 h-3.5 text-amber-300" />
+                <Camera className="w-3.5 h-3.5 text-amber-300/85" />
                 <span>
                   {language === "hi" ? "फ़ोटो प्रमाण अपलोड करें" : "Upload Proof Photo"}
                 </span>
@@ -996,7 +996,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                       : "No, proceed without photo"
                   )
                 }
-                className="inline-flex items-center space-x-1.5 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-medium px-3.5 py-2 rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center space-x-1.5 bg-[#12161f] hover:bg-zinc-800 text-zinc-300 border border-zinc-800 text-xs font-medium px-3.5 py-2 rounded-md transition-colors cursor-pointer disabled:opacity-50"
               >
                 <span>
                   {language === "hi" ? "नहीं, आगे बढ़ें" : "No, Proceed to Draft"}
@@ -1021,8 +1021,8 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
         {/* Real-time Status Indicators */}
         {voiceProcessing && (
-          <div className="flex items-center space-x-2 text-xs text-slate-500 bg-slate-100/80 px-3 py-2 rounded-lg w-fit">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-700" />
+          <div className="flex items-center space-x-2 text-xs text-zinc-300 bg-[#141923] border border-zinc-800 px-3 py-2 rounded-lg w-fit">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-300" />
             <span>
               {language === "hi"
                 ? "व्हिस्पर (Whisper) द्वारा आवाज़ का विश्लेषण किया जा रहा है..."
@@ -1032,8 +1032,8 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
         )}
 
         {uploadingPhoto && (
-          <div className="flex items-center space-x-2 text-xs text-slate-500 bg-slate-100/80 px-3 py-2 rounded-lg w-fit">
-            <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-700" />
+          <div className="flex items-center space-x-2 text-xs text-zinc-300 bg-[#141923] border border-zinc-800 px-3 py-2 rounded-lg w-fit">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-300" />
             <span>
               {language === "hi"
                 ? "फ़ोटो स्पष्टता और जीपीएस की जांच की जा रही है..."
@@ -1055,25 +1055,25 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
         className="hidden"
       />
 
-      {/* Bottom Bar: ChatGPT-Style Input Container */}
-      <div className="p-3 sm:p-4 border-t border-slate-200 bg-white shrink-0">
+      {/* Bottom Bar: Dark Minimal Input Container */}
+      <div className="p-3 sm:p-4 border-t border-zinc-800/90 bg-[#11151e] shrink-0">
         {isRecording ? (
           /* Active Voice Recording Bar */
-          <div className="flex items-center justify-between bg-slate-900 text-white rounded-lg px-4 py-2.5 text-xs shadow-xs max-w-3xl mx-auto">
+          <div className="flex items-center justify-between bg-[#171d28] border border-zinc-700 text-zinc-100 rounded-lg px-4 py-2.5 text-xs max-w-3xl mx-auto">
             <div className="flex items-center space-x-2.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse" />
+              <span className="w-2.5 h-2.5 rounded-full bg-rose-400 animate-pulse" />
               <span className="font-medium">
                 {language === "hi" ? "आवाज़ रिकॉर्ड हो रही है..." : "Recording voice..."}
               </span>
-              <span className="font-mono text-slate-400">({formatSeconds(recordingSeconds)})</span>
+              <span className="font-mono text-zinc-400">({formatSeconds(recordingSeconds)})</span>
               {/* Live Microphone Level Meter */}
               <div
-                className="w-20 h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700"
+                className="w-20 h-2 bg-[#0b0e14] rounded-full overflow-hidden border border-zinc-700"
                 title={`Mic input level: ${micLevel}%`}
               >
                 <div
                   className={`h-full transition-all duration-75 ${
-                    micLevel > 12 ? "bg-emerald-400" : "bg-amber-400"
+                    micLevel > 12 ? "bg-emerald-500/85" : "bg-amber-400/85"
                   }`}
                   style={{ width: `${Math.max(4, micLevel)}%` }}
                 />
@@ -1089,7 +1089,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={cancelRecording}
-                className="p-1.5 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors"
+                className="p-1.5 text-zinc-400 hover:text-zinc-100 rounded hover:bg-zinc-800 transition-colors cursor-pointer"
                 title="Cancel"
               >
                 <X className="w-4 h-4" />
@@ -1097,7 +1097,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={stopRecording}
-                className="flex items-center space-x-1.5 bg-white text-slate-900 font-semibold px-3 py-1 rounded text-xs hover:bg-slate-100 transition-colors cursor-pointer"
+                className="flex items-center space-x-1.5 bg-zinc-200 hover:bg-white text-zinc-950 font-semibold px-3 py-1 rounded text-xs transition-colors cursor-pointer"
               >
                 <Square className="w-3 h-3 fill-current" />
                 <span>{language === "hi" ? "पूर्ण करें" : "Done"}</span>
@@ -1105,20 +1105,20 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
             </div>
           </div>
         ) : (
-          /* Standard ChatGPT Input Bar */
+          /* Standard Dark Input Bar */
           <form
             onSubmit={(e) => {
               e.preventDefault();
               handleSendMessage();
             }}
-            className="flex items-center space-x-1.5 bg-slate-50 border border-slate-200 rounded-lg p-1.5 focus-within:border-slate-400 focus-within:bg-white transition-colors max-w-3xl mx-auto"
+            className="flex items-center space-x-1.5 bg-[#161b25] border border-zinc-800 rounded-lg p-1.5 focus-within:border-zinc-600 transition-colors max-w-3xl mx-auto"
           >
             {/* Microphone Button */}
             <button
               type="button"
               onClick={startRecording}
               disabled={loading || uploadingPhoto || voiceProcessing}
-              className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-200/50 rounded-md transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+              className="p-2 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-md transition-colors cursor-pointer disabled:opacity-40 shrink-0"
               title={language === "hi" ? "माइक से बोलें (Whisper)" : "Speak grievance (Voice)"}
             >
               <Mic className="w-4 h-4" />
@@ -1135,14 +1135,14 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                   : "Type your grievance or tap mic to speak in Hindi/English..."
               }
               disabled={loading || uploadingPhoto || voiceProcessing}
-              className="flex-1 text-xs px-2 py-1.5 bg-transparent focus:outline-hidden text-slate-900 placeholder:text-slate-400"
+              className="flex-1 text-xs px-2 py-1.5 bg-transparent focus:outline-hidden text-zinc-100 placeholder:text-zinc-500"
             />
 
             {/* Send Button */}
             <button
               type="submit"
               disabled={loading || !inputText.trim() || uploadingPhoto || voiceProcessing}
-              className="bg-slate-900 hover:bg-slate-800 disabled:opacity-30 text-white p-2 rounded-md text-xs font-medium transition-colors cursor-pointer shrink-0"
+              className="bg-[#232b3b] hover:bg-[#2d374b] disabled:opacity-30 text-zinc-100 border border-zinc-700/80 p-2 rounded-md text-xs font-medium transition-colors cursor-pointer shrink-0"
               title="Send"
             >
               {loading ? (

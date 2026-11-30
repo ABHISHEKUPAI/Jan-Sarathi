@@ -218,22 +218,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
   };
 
   return (
-    <div className="flex-1 bg-slate-50 overflow-y-auto">
+    <div className="flex-1 bg-[#0b0e14] text-zinc-100 overflow-y-auto">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 space-y-5">
         {/* Top Command Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center space-x-2">
-              <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">
+              <h1 className="text-lg sm:text-xl font-bold text-zinc-100 tracking-tight">
                 {isMainAuthority
                   ? "Main Authority Command Center"
                   : "Official Grievance Resolution Desk"}
               </h1>
-              <span className="px-2 py-0.5 text-[10px] font-bold uppercase rounded bg-slate-900 text-amber-400">
+              <span className="px-2 py-0.5 text-[10px] font-semibold uppercase rounded bg-amber-950/60 text-amber-200 border border-amber-800/60">
                 {isMainAuthority ? "Oversight Mode" : "Scoped Official"}
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-zinc-400 mt-0.5">
               {user.designation || "Municipal Administration"} • Prioritized by
               area urgency, SLA breaches, and repeated citizen complaints
             </p>
@@ -241,14 +241,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
 
           <div className="flex flex-wrap items-center gap-2">
             {isMainAuthority && (
-              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-2xs">
+              <div className="inline-flex rounded-lg border border-zinc-800 bg-[#12161f] p-1 text-xs">
                 <button
                   type="button"
                   onClick={() => setActiveTab("priority")}
                   className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
                     activeTab === "priority"
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-600 hover:text-slate-900"
+                      ? "bg-[#1f2736] text-zinc-100 border border-zinc-700"
+                      : "text-zinc-400 hover:text-zinc-100"
                   }`}
                 >
                   Area Priority &amp; Issues
@@ -258,11 +258,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                   onClick={() => setActiveTab("accountability")}
                   className={`px-3 py-1.5 rounded-md font-semibold transition-colors cursor-pointer inline-flex items-center space-x-1.5 ${
                     activeTab === "accountability"
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-600 hover:text-slate-900"
+                      ? "bg-[#1f2736] text-zinc-100 border border-zinc-700"
+                      : "text-zinc-400 hover:text-zinc-100"
                   }`}
                 >
-                  <ShieldAlert className="w-3.5 h-3.5 text-rose-500" />
+                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400/85" />
                   <span>Official Inaction Watchlist</span>
                 </button>
               </div>
@@ -273,12 +273,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                 type="button"
                 onClick={handleRunEscalationSweep}
                 disabled={runningSweep}
-                className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-xs font-semibold text-amber-900 cursor-pointer shadow-2xs disabled:opacity-50"
+                className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-amber-800/60 bg-amber-950/45 hover:bg-amber-950/75 text-xs font-semibold text-amber-200 cursor-pointer disabled:opacity-50"
               >
                 {runningSweep ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Zap className="w-3.5 h-3.5 text-amber-600" />
+                  <Zap className="w-3.5 h-3.5 text-amber-300/85" />
                 )}
                 <span>Run SLA Escalation Check</span>
               </button>
@@ -288,9 +288,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
               <button
                 type="button"
                 onClick={() => setIsOfficialsModalOpen(true)}
-                className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shadow-2xs"
+                className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-zinc-800 bg-[#12161f] hover:bg-zinc-800 text-xs font-semibold text-zinc-200 cursor-pointer"
               >
-                <Users className="w-3.5 h-3.5 text-slate-600" />
+                <Users className="w-3.5 h-3.5 text-zinc-400" />
                 <span>Manage Officials</span>
               </button>
             )}
@@ -302,10 +302,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                 loadPriorityAndQueue();
                 setWatchlistRefreshSignal((s) => s + 1);
               }}
-              className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer shadow-2xs"
+              className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg border border-zinc-800 bg-[#12161f] hover:bg-zinc-800 text-xs font-semibold text-zinc-200 cursor-pointer"
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
+                className={`w-3.5 h-3.5 text-zinc-400 ${loading ? "animate-spin" : ""}`}
               />
               <span>Refresh</span>
             </button>
@@ -314,9 +314,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
 
         {/* SLA Auto-Escalation Sweep Result Banner */}
         {sweepBanner && (
-          <div className="bg-amber-50 border border-amber-200 rounded-xl p-3.5 flex items-center justify-between gap-3 text-xs text-amber-950">
+          <div className="bg-amber-950/35 border border-amber-800/50 rounded-xl p-3.5 flex items-center justify-between gap-3 text-xs text-amber-200">
             <div className="flex items-center space-x-2.5">
-              <Zap className="w-4 h-4 text-amber-600 shrink-0" />
+              <Zap className="w-4 h-4 text-amber-300 shrink-0" />
               <span>
                 <strong>SLA Watchdog Sweep Completed:</strong> Scanned{" "}
                 <strong>{sweepBanner.scanned_count}</strong> active complaint(s), auto-escalated &amp; refiled{" "}
@@ -329,7 +329,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
             <button
               type="button"
               onClick={() => setSweepBanner(null)}
-              className="text-[11px] font-semibold text-amber-800 hover:underline cursor-pointer shrink-0"
+              className="text-[11px] font-semibold text-amber-300 hover:underline cursor-pointer shrink-0"
             >
               Dismiss
             </button>
@@ -338,14 +338,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
 
         {/* Open Show-Cause / Accountability Notice Banner for Officials */}
         {!isMainAuthority && openNotices.length > 0 && (
-          <div className="bg-rose-50 border border-rose-200 rounded-xl p-4 space-y-3">
+          <div className="bg-rose-950/30 border border-rose-800/60 rounded-xl p-4 space-y-3">
             <div className="flex items-start space-x-2.5">
-              <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <ShieldAlert className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
               <div className="flex-1">
-                <h3 className="text-xs font-bold text-rose-900 uppercase tracking-wide">
+                <h3 className="text-xs font-semibold text-rose-200 uppercase tracking-wide">
                   Supervisory Accountability Notice ({openNotices.length} Open)
                 </h3>
-                <p className="text-xs text-rose-800 mt-0.5">
+                <p className="text-xs text-rose-200/80 mt-0.5">
                   The Main Authority has flagged delayed action or unaddressed
                   repeated complaints under your jurisdiction. Please act on
                   stalled issues and submit your explanation below.
@@ -356,18 +356,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
             {openNotices.map((n) => (
               <div
                 key={n.id}
-                className="bg-white border border-rose-200 rounded-lg p-3 text-xs space-y-2"
+                className="bg-[#12161f] border border-rose-900/60 rounded-lg p-3 text-xs space-y-2"
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold uppercase text-[10px] px-2 py-0.5 rounded bg-rose-100 text-rose-800">
+                  <span className="font-semibold uppercase text-[10px] px-2 py-0.5 rounded bg-rose-950/70 text-rose-200 border border-rose-800/60">
                     {n.notice_type.replace("_", " ")}
                   </span>
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-[11px] text-zinc-400">
                     Repeated complaints snapshot:{" "}
-                    <strong>{n.repeated_complaint_count_snapshot}</strong>
+                    <strong className="text-zinc-200">{n.repeated_complaint_count_snapshot}</strong>
                   </span>
                 </div>
-                <p className="text-slate-800">{n.reason}</p>
+                <p className="text-zinc-200">{n.reason}</p>
                 {respondingNoticeId === n.id ? (
                   <div className="space-y-2 pt-1">
                     <textarea
@@ -375,7 +375,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                       value={noticeResponseText}
                       onChange={(e) => setNoticeResponseText(e.target.value)}
                       placeholder="Explain action taken or scheduled resolution..."
-                      className="w-full text-xs p-2 border border-slate-300 rounded"
+                      className="w-full text-xs p-2 bg-[#181e29] border border-zinc-700 text-zinc-100 placeholder:text-zinc-500 rounded"
                     />
                     <div className="flex space-x-2">
                       <button
@@ -385,14 +385,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                           noticeResponseText.trim().length < 5
                         }
                         onClick={() => handleSubmitNoticeResponse(n.id)}
-                        className="px-3 py-1 rounded bg-slate-900 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                        className="px-3 py-1 rounded bg-[#1d2432] hover:bg-[#263042] text-zinc-100 border border-zinc-700 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
                       >
                         Submit Official Response
                       </button>
                       <button
                         type="button"
                         onClick={() => setRespondingNoticeId(null)}
-                        className="px-3 py-1 text-[11px] text-slate-500 cursor-pointer"
+                        className="px-3 py-1 text-[11px] text-zinc-400 hover:text-zinc-100 cursor-pointer"
                       >
                         Cancel
                       </button>
@@ -405,7 +405,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                       setRespondingNoticeId(n.id);
                       setNoticeResponseText("");
                     }}
-                    className="text-[11px] font-semibold text-rose-700 hover:text-rose-900 underline cursor-pointer"
+                    className="text-[11px] font-semibold text-rose-300 hover:text-rose-200 underline cursor-pointer"
                   >
                     Respond to Supervisory Notice →
                   </button>
@@ -416,7 +416,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
         )}
 
         {error && (
-          <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-lg">
+          <div className="p-3 bg-rose-950/50 border border-rose-800/60 text-rose-200 text-xs rounded-lg">
             {error}
           </div>
         )}
@@ -424,51 +424,51 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
         {/* KPI Overview Strip */}
         {metrics && (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="bg-white border border-slate-200 rounded-lg p-3.5 shadow-2xs">
-              <span className="text-[10px] font-semibold uppercase text-slate-400 block">
+            <div className="bg-[#12161f] border border-zinc-800 rounded-lg p-3.5">
+              <span className="text-[10px] font-semibold uppercase text-zinc-400 block">
                 Open Queue
               </span>
-              <span className="text-xl font-extrabold text-slate-900">
+              <span className="text-xl font-bold text-zinc-100">
                 {metrics.open_count}
               </span>
             </div>
-            <div className="bg-white border border-rose-200 rounded-lg p-3.5 shadow-2xs">
-              <span className="text-[10px] font-semibold uppercase text-rose-600 block">
+            <div className="bg-[#12161f] border border-rose-900/50 rounded-lg p-3.5">
+              <span className="text-[10px] font-semibold uppercase text-rose-300/85 block">
                 Critical Priority
               </span>
-              <span className="text-xl font-extrabold text-rose-700">
+              <span className="text-xl font-bold text-rose-200">
                 {metrics.critical_count}
               </span>
             </div>
-            <div className="bg-white border border-rose-200 rounded-lg p-3.5 shadow-2xs">
-              <span className="text-[10px] font-semibold uppercase text-rose-600 block">
+            <div className="bg-[#12161f] border border-rose-900/50 rounded-lg p-3.5">
+              <span className="text-[10px] font-semibold uppercase text-rose-300/85 block">
                 SLA Breached
               </span>
-              <span className="text-xl font-extrabold text-rose-700">
+              <span className="text-xl font-bold text-rose-200">
                 {metrics.breached_count}
               </span>
             </div>
-            <div className="bg-white border border-amber-200 rounded-lg p-3.5 shadow-2xs">
-              <span className="text-[10px] font-semibold uppercase text-amber-700 block">
+            <div className="bg-[#12161f] border border-amber-900/50 rounded-lg p-3.5">
+              <span className="text-[10px] font-semibold uppercase text-amber-300/85 block">
                 Ignored Repeats
               </span>
-              <span className="text-xl font-extrabold text-amber-800">
+              <span className="text-xl font-bold text-amber-200">
                 {metrics.repeated_unactioned_count}
               </span>
             </div>
-            <div className="bg-white border border-amber-200 rounded-lg p-3.5 shadow-2xs">
-              <span className="text-[10px] font-semibold uppercase text-amber-700 block">
+            <div className="bg-[#12161f] border border-amber-900/50 rounded-lg p-3.5">
+              <span className="text-[10px] font-semibold uppercase text-amber-300/85 block">
                 Untouched (24h+)
               </span>
-              <span className="text-xl font-extrabold text-amber-800">
+              <span className="text-xl font-bold text-amber-200">
                 {metrics.unacknowledged_count}
               </span>
             </div>
-            <div className="bg-white border border-emerald-200 rounded-lg p-3.5 shadow-2xs">
-              <span className="text-[10px] font-semibold uppercase text-emerald-700 block">
+            <div className="bg-[#12161f] border border-emerald-900/50 rounded-lg p-3.5">
+              <span className="text-[10px] font-semibold uppercase text-emerald-300/85 block">
                 Resolved / Closed
               </span>
-              <span className="text-xl font-extrabold text-emerald-700">
+              <span className="text-xl font-bold text-emerald-200">
                 {metrics.resolved_count}
               </span>
             </div>
@@ -491,12 +491,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
             />
 
             {/* Priority-Ordered Queue Filter Bar */}
-            <section className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-              <div className="p-4 border-b border-slate-100 bg-slate-50/70 space-y-3">
+            <section className="bg-[#12161f] border border-zinc-800 rounded-xl overflow-hidden">
+              <div className="p-4 border-b border-zinc-800 bg-[#161b25] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center space-x-2">
-                    <Filter className="w-4 h-4 text-slate-600" />
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                    <Filter className="w-4 h-4 text-zinc-400" />
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
                       Priority-Ordered Issue Queue ({totalComplaints})
                     </h3>
                   </div>
@@ -507,8 +507,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                       onClick={() => setOnlyOverdue((v) => !v)}
                       className={`px-2.5 py-1 rounded-full border font-semibold cursor-pointer ${
                         onlyOverdue
-                          ? "bg-rose-600 text-white border-rose-700"
-                          : "bg-white text-slate-600 border-slate-300"
+                          ? "bg-rose-900/80 text-rose-100 border-rose-700"
+                          : "bg-[#12161f] text-zinc-300 border-zinc-700 hover:border-zinc-600"
                       }`}
                     >
                       SLA Breached
@@ -518,8 +518,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                       onClick={() => setOnlyRepeated((v) => !v)}
                       className={`px-2.5 py-1 rounded-full border font-semibold cursor-pointer ${
                         onlyRepeated
-                          ? "bg-amber-600 text-white border-amber-700"
-                          : "bg-white text-slate-600 border-slate-300"
+                          ? "bg-amber-900/80 text-amber-100 border-amber-700"
+                          : "bg-[#12161f] text-zinc-300 border-zinc-700 hover:border-zinc-600"
                       }`}
                     >
                       Repeated / 181 Escalated
@@ -529,8 +529,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                       onClick={() => setOnlyUnacknowledged((v) => !v)}
                       className={`px-2.5 py-1 rounded-full border font-semibold cursor-pointer ${
                         onlyUnacknowledged
-                          ? "bg-slate-900 text-white border-slate-900"
-                          : "bg-white text-slate-600 border-slate-300"
+                          ? "bg-zinc-200 text-zinc-950 border-zinc-200"
+                          : "bg-[#12161f] text-zinc-300 border-zinc-700 hover:border-zinc-600"
                       }`}
                     >
                       Unacknowledged
@@ -540,20 +540,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                    <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-2.5" />
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Search RJ26 ID, ward, address..."
-                      className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white focus:outline-hidden focus:ring-1 focus:ring-slate-900"
+                      className="w-full pl-8 pr-3 py-1.5 text-xs border border-zinc-700 rounded-md bg-[#181e29] text-zinc-100 placeholder:text-zinc-500 focus:outline-hidden focus:ring-1 focus:ring-zinc-500"
                     />
                   </div>
 
                   <select
                     value={authorityFilter}
                     onChange={(e) => setAuthorityFilter(e.target.value)}
-                    className="text-xs px-2.5 py-1.5 border border-slate-300 rounded-md bg-white"
+                    className="text-xs px-2.5 py-1.5 border border-zinc-700 rounded-md bg-[#181e29] text-zinc-100"
                   >
                     <option value="">All Authority Wings</option>
                     {authorities.map((a) => (
@@ -566,7 +566,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                   <select
                     value={categoryFilter}
                     onChange={(e) => setCategoryFilter(e.target.value)}
-                    className="text-xs px-2.5 py-1.5 border border-slate-300 rounded-md bg-white"
+                    className="text-xs px-2.5 py-1.5 border border-zinc-700 rounded-md bg-[#181e29] text-zinc-100"
                   >
                     <option value="">All Categories</option>
                     <option value="sanitation_garbage">
@@ -586,7 +586,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                   <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="text-xs px-2.5 py-1.5 border border-slate-300 rounded-md bg-white"
+                    className="text-xs px-2.5 py-1.5 border border-zinc-700 rounded-md bg-[#181e29] text-zinc-100"
                   >
                     <option value="active">Active Queue Only</option>
                     <option value="all">All Visible Statuses</option>
@@ -602,20 +602,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
 
               {/* Queue Table */}
               {loading && complaints.length === 0 ? (
-                <div className="py-12 flex items-center justify-center space-x-2 text-xs text-slate-500">
+                <div className="py-12 flex items-center justify-center space-x-2 text-xs text-zinc-400">
                   <Loader2 className="w-4 h-4 animate-spin" />
                   <span>Loading prioritized grievance queue...</span>
                 </div>
               ) : complaints.length === 0 ? (
-                <div className="py-12 text-center text-xs text-slate-500">
-                  <CheckCircle2 className="w-7 h-7 mx-auto mb-2 text-emerald-500 opacity-70" />
+                <div className="py-12 text-center text-xs text-zinc-400">
+                  <CheckCircle2 className="w-7 h-7 mx-auto mb-2 text-emerald-400/70" />
                   <p>No grievances match the selected area and filters.</p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      <tr className="border-b border-zinc-800 bg-[#141923] text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
                         <th className="py-2.5 px-4">Priority</th>
                         <th className="py-2.5 px-4">Grievance &amp; Issue</th>
                         <th className="py-2.5 px-4">Respective Area</th>
@@ -624,12 +624,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                         <th className="py-2.5 px-4">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs">
+                    <tbody className="divide-y divide-zinc-800/70 text-xs">
                       {complaints.map((item) => (
                         <tr
                           key={item.id}
                           onClick={() => setSelectedComplaintId(item.id)}
-                          className="hover:bg-slate-50/90 transition-colors cursor-pointer"
+                          className="hover:bg-[#181e29] transition-colors cursor-pointer"
                         >
                           <td className="py-3 px-4 align-top whitespace-nowrap">
                             <PriorityBadge
@@ -637,64 +637,64 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                               score={item.priority_score}
                             />
                             {item.is_manual_override && (
-                              <span className="block text-[10px] text-amber-700 font-semibold mt-1">
+                              <span className="block text-[10px] text-amber-300/85 font-semibold mt-1">
                                 Manual Override
                               </span>
                             )}
                           </td>
                           <td className="py-3 px-4 align-top">
                             <div className="flex items-center space-x-2">
-                              <span className="font-mono font-bold text-slate-900">
+                              <span className="font-mono font-semibold text-zinc-100">
                                 {item.external_grievance_id || "PENDING"}
                               </span>
                               {item.evidence_verified && (
                                 <span
                                   title="OpenCV Photo Verified"
-                                  className="text-emerald-700 inline-flex items-center text-[10px] font-semibold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200"
+                                  className="text-emerald-300 inline-flex items-center text-[10px] font-semibold bg-emerald-950/60 px-1.5 py-0.5 rounded border border-emerald-800/60"
                                 >
                                   <Camera className="w-3 h-3 mr-0.5" />
                                   Verified
                                 </span>
                               )}
                             </div>
-                            <p className="font-semibold text-slate-800 mt-0.5">
+                            <p className="font-semibold text-zinc-200 mt-0.5">
                               {formatCategoryLabel(item.category)}
                             </p>
-                            <p className="text-[11px] text-slate-500 line-clamp-1 max-w-xs">
+                            <p className="text-[11px] text-zinc-400 line-clamp-1 max-w-xs">
                               {item.location_address || "Address specified"}
                             </p>
                           </td>
                           <td className="py-3 px-4 align-top whitespace-nowrap">
-                            <p className="font-semibold text-slate-900">
+                            <p className="font-semibold text-zinc-100">
                               {item.area_name}
                             </p>
-                            <p className="text-[11px] text-slate-500">
+                            <p className="text-[11px] text-zinc-400">
                               {item.zone_name}
                             </p>
                           </td>
                           <td className="py-3 px-4 align-top">
-                            <p className="font-semibold text-slate-900">
+                            <p className="font-semibold text-zinc-100">
                               {item.assigned_official_name || "Unassigned"}
                             </p>
-                            <p className="text-[11px] text-slate-500 line-clamp-1 max-w-[210px]">
+                            <p className="text-[11px] text-zinc-400 line-clamp-1 max-w-[210px]">
                               {item.authority_name || item.assigned_officer_tier}
                             </p>
                           </td>
                           <td className="py-3 px-4 align-top whitespace-nowrap">
                             {item.is_overdue ? (
-                              <span className="inline-flex items-center text-rose-700 font-bold text-[11px]">
+                              <span className="inline-flex items-center text-rose-300 font-semibold text-[11px]">
                                 <AlertTriangle className="w-3.5 h-3.5 mr-1" />
                                 {item.days_overdue}d overdue
                               </span>
                             ) : (
-                              <span className="inline-flex items-center text-slate-600 text-[11px]">
-                                <Clock className="w-3.5 h-3.5 mr-1 text-slate-400" />
+                              <span className="inline-flex items-center text-zinc-300 text-[11px]">
+                                <Clock className="w-3.5 h-3.5 mr-1 text-zinc-400" />
                                 {item.days_remaining}d left
                               </span>
                             )}
                             <div className="flex items-center space-x-2 mt-1 text-[10px]">
                               {item.reminder_count > 0 && (
-                                <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 font-bold inline-flex items-center">
+                                <span className="px-1.5 py-0.5 rounded bg-amber-950/60 text-amber-200 border border-amber-800/60 font-semibold inline-flex items-center">
                                   <BellRing className="w-2.5 h-2.5 mr-0.5" />
                                   {item.reminder_count}× 181
                                 </span>
@@ -706,14 +706,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                                       ? `Auto-Refiled Docket: ${item.refiled_grievance_id}`
                                       : "Auto-Escalated by SLA Watchdog"
                                   }
-                                  className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold inline-flex items-center"
+                                  className="px-1.5 py-0.5 rounded bg-rose-950/70 text-rose-200 border border-rose-800/60 font-semibold inline-flex items-center"
                                 >
                                   <Zap className="w-2.5 h-2.5 mr-0.5" />
                                   Auto-Refiled ×{item.auto_refiled_count || 1}
                                 </span>
                               )}
                               {item.repeat_area_count >= 2 && (
-                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold">
+                                <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-semibold">
                                   {item.repeat_area_count}× in area
                                 </span>
                               )}
@@ -722,7 +722,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                           <td className="py-3 px-4 align-top whitespace-nowrap">
                             <ComplaintStatusBadge status={item.status} />
                             {item.is_unacknowledged_alert && (
-                              <span className="block text-[10px] text-rose-600 font-semibold mt-1">
+                              <span className="block text-[10px] text-rose-300 font-semibold mt-1">
                                 Untouched {Math.floor(item.hours_since_submission)}h
                               </span>
                             )}
