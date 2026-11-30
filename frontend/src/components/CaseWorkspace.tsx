@@ -33,6 +33,7 @@ interface CaseWorkspaceProps {
   onOpenTracking: (complaintId: string) => void;
   onToggleSidebar?: () => void;
   onCaseCreated?: (newCase: Case) => void;
+  onDeleteCase?: (caseId: string) => Promise<void>;
 }
 
 interface EnrichedMessage extends Message {
@@ -41,31 +42,13 @@ interface EnrichedMessage extends Message {
   role?: "user" | "assistant";
 }
 
-const SUGGESTIONS = [
-  {
-    en: "Streetlight not working in Mansarovar Ward 24",
-    hi: "मानसरोवर वार्ड 24 में स्ट्रीट लाइट खराब है",
-  },
-  {
-    en: "Garbage pile-up near Tonk Road and JLN Marg",
-    hi: "टोंक रोड और जेएलएन मार्ग के पास कचरा जमा है",
-  },
-  {
-    en: "Deep pothole on main road in Malviya Nagar",
-    hi: "मालवीय नगर मुख्य सड़क पर गहरा गड्ढा है",
-  },
-  {
-    en: "What are the legal resolution timelines under 2011 Act?",
-    hi: "राजस्थान लोक सेवा गारंटी अधिनियम 2011 के तहत समय-सीमा क्या है?",
-  },
-];
-
 export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   currentCase,
   language,
   onOpenTracking,
   onToggleSidebar,
   onCaseCreated,
+  onDeleteCase,
 }) => {
   const [messages, setMessages] = useState<EnrichedMessage[]>([]);
   const [inputText, setInputText] = useState("");
@@ -699,6 +682,26 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
     setMessages((prev) => [...prev, sysMsg]);
   };
 
+  const handleConfirmResolved = async (complaintId: string) => {
+    await api.complaints.confirmResolved(complaintId);
+    if (activeDraft) {
+      setActiveDraft({
+        ...activeDraft,
+        status: "resolved",
+      });
+    }
+    const resolvedMsg: EnrichedMessage = {
+      id: "sys-resolved-" + Date.now(),
+      case_id: currentCase?.id || activeDraft?.case_id || "",
+      content:
+        language === "hi"
+          ? "धन्यवाद! आपकी पुष्टि के बाद यह शिकायत 'Resolved' (समाधान पूर्ण) के रूप में दर्ज कर ली गई है। अब आप चाहें तो नीचे से यह चैट हटा सकते हैं।"
+          : "Thank you for confirming. This grievance is now marked as Resolved. You can now delete this chat from your account if you wish.",
+      created_at: new Date().toISOString(),
+    };
+    setMessages((prev) => [...prev, resolvedMsg]);
+  };
+
   const formatSeconds = (sec: number) => {
     const mins = Math.floor(sec / 60);
     const s = sec % 60;
@@ -821,24 +824,6 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                 ? "जयपुर नगर निगम एवं राज्य जन सेवाओं के लिए आपका संवादात्मक सहायक। अपनी समस्या नीचे लिखें, माइक से बोलें, या फ़ोटो खींचें। हमारा एजेंटिक सिस्टम स्वतः संबंधित विभाग और समय-सीमा निर्धारित करेगा।"
                 : "Your conversational assistant for Jaipur Municipal Corporation and public services. Simply describe your problem below, tap the mic to speak in Hindi or English, or attach a photo. No forms or category dropdowns required."}
             </p>
-
-            {/* Quick-Prompt Suggestions */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-8 text-left">
-              {SUGGESTIONS.map((s, idx) => {
-                const text = language === "hi" ? s.hi : s.en;
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleSendMessage(text)}
-                    disabled={loading || voiceProcessing || uploadingPhoto}
-                    className="p-3 bg-white border border-slate-200 hover:border-slate-400 rounded-lg shadow-2xs hover:shadow-xs transition-all text-xs text-slate-700 hover:text-slate-900 cursor-pointer disabled:opacity-40"
-                  >
-                    <span className="font-medium line-clamp-2">{text}</span>
-                  </button>
-                );
-              })}
-            </div>
           </div>
         ) : (
           messages.map((m, idx) => {
@@ -969,6 +954,8 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
               draft={activeDraft}
               onApproveAndSubmit={handleApproveAndSubmit}
               onOpenTracking={onOpenTracking}
+              onConfirmResolved={handleConfirmResolved}
+              onDeleteChat={onDeleteCase}
             />
           </div>
         )}

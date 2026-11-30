@@ -293,3 +293,29 @@ def test_assistant_chat_on_submitted_complaint(
     assert data["intent"] == "already_approved"
     assert grievance_id in data["reply"]
     assert "Junior Engineer" in data["reply"]
+
+
+def test_citizen_confirm_resolved_updates_status_and_timeline(
+    client: TestClient, auth_headers: dict
+):
+    """Citizen can confirm a submitted issue is sorted, marking it resolved."""
+    ctx = create_approved_complaint(client, auth_headers)
+    complaint_id = ctx["complaint_id"]
+
+    sub_res = client.post(
+        f"/api/v1/complaints/{complaint_id}/submit",
+        headers=auth_headers,
+    )
+    assert sub_res.status_code == 200
+
+    confirm_res = client.post(
+        f"/api/v1/complaints/{complaint_id}/confirm-resolved",
+        json={"note": "Streetlight repaired and working"},
+        headers=auth_headers,
+    )
+    assert confirm_res.status_code == 200
+    body = confirm_res.json()
+    assert body["status"] == "resolved"
+    assert any(
+        ev["event_type"] == "citizen_confirmed_resolved" for ev in body["timeline"]
+    )

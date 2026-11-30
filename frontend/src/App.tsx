@@ -174,6 +174,22 @@ export function App() {
     setTrackingData(updated);
   };
 
+  const handleConfirmResolved = async () => {
+    if (!trackingData) return;
+    const updated = await api.complaints.confirmResolved(trackingData.complaint_id);
+    setTrackingData(updated);
+    await loadCases();
+  };
+
+  const handleDeleteCase = async (caseId: string) => {
+    await api.cases.delete(caseId);
+    setCases((prev) => prev.filter((c) => c.id !== caseId));
+    if (selectedCaseId === caseId) {
+      setSelectedCaseId(null);
+      setTrackingData(null);
+    }
+  };
+
   const currentCase = cases.find((c) => c.id === selectedCaseId) || null;
   const isOfficialUser =
     user?.role === "official" || user?.role === "authority_admin";
@@ -240,6 +256,7 @@ export function App() {
                 setTrackingData(null);
               }}
               onNewCase={handleNewChat}
+              onDeleteCase={handleDeleteCase}
             />
           </div>
 
@@ -260,6 +277,7 @@ export function App() {
                     setIsMobileSidebarOpen(false);
                   }}
                   onNewCase={handleNewChat}
+                  onDeleteCase={handleDeleteCase}
                   onCloseMobile={() => setIsMobileSidebarOpen(false)}
                 />
               </div>
@@ -272,6 +290,12 @@ export function App() {
               trackingData={trackingData}
               onBack={() => setTrackingData(null)}
               onRemind={handleRemindComplaint}
+              onConfirmResolved={handleConfirmResolved}
+              onDeleteChat={
+                selectedCaseId
+                  ? () => handleDeleteCase(selectedCaseId)
+                  : undefined
+              }
             />
           ) : (
             <CaseWorkspace
@@ -280,6 +304,7 @@ export function App() {
               onOpenTracking={handleOpenTracking}
               onToggleSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
               onCaseCreated={handleCaseCreated}
+              onDeleteCase={handleDeleteCase}
             />
           )}
         </main>

@@ -57,6 +57,10 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     throw new Error(errorData.detail || `Request failed with status ${res.status}`);
   }
 
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
   return res.json();
 }
 
@@ -112,6 +116,11 @@ export const api = {
         body: JSON.stringify({ payload_checksum_sha256: payloadChecksum, notes }),
       });
     },
+    delete: async (caseId: string): Promise<void> => {
+      return request<void>(`/cases/${caseId}`, {
+        method: "DELETE",
+      });
+    },
   },
 
   complaints: {
@@ -137,6 +146,12 @@ export const api = {
       return request<ReminderResponse>(`/complaints/${complaintId}/remind`, {
         method: "POST",
         body: JSON.stringify({ reason }),
+      });
+    },
+    confirmResolved: async (complaintId: string, note?: string): Promise<GrievanceTrackingResponse> => {
+      return request<GrievanceTrackingResponse>(`/complaints/${complaintId}/confirm-resolved`, {
+        method: "POST",
+        body: JSON.stringify({ note }),
       });
     },
   },

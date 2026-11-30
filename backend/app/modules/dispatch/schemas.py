@@ -129,6 +129,17 @@ class ReminderRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
 
+class CitizenConfirmResolvedRequest(BaseModel):
+    """Citizen confirmation that the underlying civic issue has been sorted."""
+
+    model_config = ConfigDict(
+        str_strip_whitespace=True,
+        extra="forbid",
+    )
+
+    note: str | None = Field(default=None, max_length=500)
+
+
 class ReminderResponse(BaseModel):
     """Acknowledgement of formal reminder registration and appellate escalation."""
 

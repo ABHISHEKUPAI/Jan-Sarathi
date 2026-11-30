@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.modules.auth.models import User
+from app.modules.cases.models import CaseStatus
 from app.modules.complaints.models import (
     CitizenNotification,
     Complaint,
@@ -21,6 +22,7 @@ from app.modules.dispatch.adapters import (
 )
 from app.modules.dispatch.escalation import evaluate_escalation_candidate
 from app.modules.dispatch.schemas import (
+    CitizenConfirmResolvedRequest,
     CitizenNotificationItem,
     CitizenNotificationListResponse,
     DispatchReceipt,
@@ -325,6 +327,61 @@ def remind_and_escalate_complaint(
             f"Grievance ID {complaint.external_grievance_id} has been escalated from {previous_tier} to {new_tier}."
         ),
     )
+
+
+def confirm_complaint_resolved(
+    db: Session,
+    user: User,
+    complaint_id: UUID,
+    payload: CitizenConfirmResolvedRequest,
+) -> GrievanceTrackingResponse:
+    """Allow the citizen to confirm an active grievance has been sorted/resolved."""
+    complaint = db.get(Complaint, complaint_id)
+
+    if complaint is None or complaint.user_id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Complaint not found",
+        )
+
+    if complaint.status not in (
+        ComplaintStatus.SUBMITTED,
+        ComplaintStatus.ACKNOWLEDGED,
+        ComplaintStatus.IN_PROGRESS,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only active submitted grievances can be confirmed as resolved.",
+        )
+
+    prev_status = complaint.status.value
+    now = datetime.now(UTC)
+    complaint.status = ComplaintStatus.RESOLVED
+    complaint.resolved_at = now
+    complaint.last_official_action_at = now
+    complaint.next_auto_escalation_at = None
+
+    if complaint.case is not None:
+        complaint.case.status = CaseStatus.COMPLETED
+
+    note_suffix = f" Citizen note: '{payload.note}'." if payload.note else ""
+    db.add(
+        ComplaintEvent(
+            complaint_id=complaint.id,
+            actor_user_id=user.id,
+            actor_role=user.role.value,
+            event_type="citizen_confirmed_resolved",
+            title="Issue Confirmed Sorted by Citizen",
+            description=f"Citizen confirmed that the grievance has been resolved.{note_suffix}",
+            from_status=prev_status,
+            to_status=ComplaintStatus.RESOLVED.value,
+            officer_tier=complaint.assigned_officer_tier,
+            created_at=now,
+        )
+    )
+
+    db.commit()
+    return track_complaint(db=db, user=user, complaint_id=complaint_id)
 
 
 def list_citizen_notifications(

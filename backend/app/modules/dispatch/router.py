@@ -10,6 +10,7 @@ from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
 from app.modules.dispatch import service
 from app.modules.dispatch.schemas import (
+    CitizenConfirmResolvedRequest,
     CitizenNotificationItem,
     CitizenNotificationListResponse,
     DispatchReceipt,
@@ -85,6 +86,26 @@ def remind_complaint(
     - Records an audit trail in the grievance lifecycle timeline.
     """
     return service.remind_and_escalate_complaint(
+        db=db,
+        user=current_user,
+        complaint_id=complaint_id,
+        payload=payload,
+    )
+
+
+@router.post(
+    "/{complaint_id}/confirm-resolved",
+    response_model=GrievanceTrackingResponse,
+    summary="Confirm by the citizen that the grievance issue has been sorted",
+)
+def confirm_complaint_resolved(
+    complaint_id: UUID,
+    payload: CitizenConfirmResolvedRequest = CitizenConfirmResolvedRequest(),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> GrievanceTrackingResponse:
+    """Allow the citizen to mark an active grievance as resolved/sorted."""
+    return service.confirm_complaint_resolved(
         db=db,
         user=current_user,
         complaint_id=complaint_id,
