@@ -106,7 +106,10 @@ def test_transcribe_redecodes_urdu_arabic_script_to_hindi_devanagari():
     fake_model = MagicMock()
     fake_model.transcribe.side_effect = fake_transcribe
 
-    with patch("app.modules.voice.service.get_whisper_model", return_value=fake_model):
+    with (
+        patch("app.modules.voice.service.settings.groq_api_key", None),
+        patch("app.modules.voice.service.get_whisper_model", return_value=fake_model),
+    ):
         res = transcribe_audio_file(b"RIFFdummyWAVE", filename="mic.webm", language=None)
 
     assert len(calls) == 2
@@ -132,12 +135,69 @@ def test_transcribe_retries_without_vad_when_first_pass_empty():
     fake_model = MagicMock()
     fake_model.transcribe.side_effect = fake_transcribe
 
-    with patch("app.modules.voice.service.get_whisper_model", return_value=fake_model):
+    with (
+        patch("app.modules.voice.service.settings.groq_api_key", None),
+        patch("app.modules.voice.service.get_whisper_model", return_value=fake_model),
+    ):
         res = transcribe_audio_file(b"RIFFdummyWAVE", filename="mic.webm", language=None)
 
     assert vad_flags == [True, False]
     assert res.is_silent is False
     assert res.transcript == "Streetlight broken in Ward 24"
+
+
+def test_transcribe_uses_groq_whisper_and_guards_urdu_script():
+    """When GROQ_API_KEY is configured, use Groq Whisper large-v3-turbo and guard Urdu script."""
+    calls = []
+
+    def fake_post(url, headers=None, data=None, files=None, timeout=None):
+        calls.append({"url": url, "data": dict(data or {})})
+        resp = MagicMock()
+        resp.raise_for_status.return_value = None
+        if "language" not in (data or {}):
+            resp.json.return_value = {
+                "text": "مانسروور میں سٹریٹ لائٹ خراب ہے",
+                "language": "urdu",
+                "duration": 2.1,
+            }
+        else:
+            resp.json.return_value = {
+                "text": "मानसरोवर में स्ट्रीट लाइट खराब है",
+                "language": "hindi",
+                "duration": 2.1,
+            }
+        return resp
+
+    with (
+        patch("app.modules.voice.service.settings.groq_api_key", "gsk_test_dummy_key"),
+        patch("httpx.post", side_effect=fake_post),
+    ):
+        res = transcribe_audio_file(b"RIFFdummyWAVE", filename="mic.webm", language=None)
+
+    assert len(calls) == 2
+    assert calls[0]["data"]["model"] == "whisper-large-v3-turbo"
+    assert calls[1]["data"]["language"] == "hi"
+    assert res.language == "hi"
+    assert "मानसरोवर" in res.transcript
+
+
+def test_transcribe_falls_back_to_local_whisper_when_groq_errors():
+    """If Groq API fails, transcribe_audio_file falls back cleanly to local faster-whisper."""
+    fake_model = MagicMock()
+    fake_model.transcribe.return_value = (
+        [SimpleNamespace(text="Fallback local transcript")],
+        SimpleNamespace(language="en", language_probability=0.95, duration=1.5),
+    )
+
+    with (
+        patch("app.modules.voice.service.settings.groq_api_key", "gsk_test_dummy_key"),
+        patch("httpx.post", side_effect=RuntimeError("Groq temporary outage")),
+        patch("app.modules.voice.service.get_whisper_model", return_value=fake_model),
+    ):
+        res = transcribe_audio_file(b"RIFFdummyWAVE", filename="mic.webm", language="en")
+
+    assert res.transcript == "Fallback local transcript"
+    assert res.language == "en"
 
 
 def test_voice_speak_endpoint_returns_mp3_audio(client):
