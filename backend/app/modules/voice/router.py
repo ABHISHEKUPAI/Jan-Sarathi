@@ -61,6 +61,10 @@ async def voice_turn_endpoint(
         None,
         description="Optional language hint ('hi' for Hindi Devanagari; omit or 'auto' for bilingual EN/HI)",
     ),
+    offer_proof: bool = Query(
+        False,
+        description="Offer optional photo proof prompt before drafting complaint",
+    ),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> VoiceTurnResponse:
@@ -106,6 +110,7 @@ async def voice_turn_endpoint(
         case_id=case_id,
         user_input=transcription.transcript,
         citizen_approved=False,
+        offer_proof=offer_proof,
     )
 
     lang_code = transcription.language or "hi"
@@ -115,6 +120,7 @@ async def voice_turn_endpoint(
         audio_transcript=transcription.transcript,
         detected_language=transcription.language,
         reply_message=agent_result["reply_message"],
+        next_step=agent_result.get("next_step"),
         intent=agent_result.get("intent"),
         category=agent_result.get("category"),
         missing_fields=agent_result.get("missing_fields", []),

@@ -57,6 +57,18 @@ AMBIGUOUS_CORRIDORS: dict[str, dict[str, Any]] = {
 }
 
 
+_PROOF_DECLINE_RE = re.compile(
+    r"\b(no|nope|nah|skip|proceed|continue|without\s+(photo|image|proof)|"
+    r"no\s+(photo|image|proof)|draft|go\s+ahead)\b|"
+    r"(नहीं|ना|कोई\s*फोटो\s*नहीं|फोटो\s*नहीं|बिना\s*फोटो|आगे\s*बढ़ें|ड्राफ्ट\s*बनाएं|nahi|nahin)",
+    re.IGNORECASE,
+)
+
+
+def _is_proof_decline(text: str) -> bool:
+    return bool(text and _PROOF_DECLINE_RE.search(text.strip()))
+
+
 def intent_agent_node(state: JanSarathiGraphState) -> dict:
     """Classifies user intent, identifies grievance category, and extracts civic entities with slot memory."""
     raw_input = state.get("raw_input", "")
@@ -167,6 +179,14 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
             elif field not in ("description", "location_address", "location_ward") and not existing_entities.get(field):
                 missing_fields.append(field)
 
+    proof_declined = bool(state.get("proof_declined", False))
+    if state.get("proof_prompted") and _is_proof_decline(raw_input):
+        proof_declined = True
+        if not category:
+            category = state.get("category")
+        if analysis.intent != "grievance_filing" and category:
+            analysis.intent = "grievance_filing"
+
     res = {
         "intent": analysis.intent,
         "category": category,
@@ -178,6 +198,7 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
         "ambiguity_options": ambiguity_options,
         "active_corridor": matched_corridor or (active_corridor if is_ambiguous else None),
         "language_code": analysis.language or state.get("language_code", "hi"),
+        "proof_declined": proof_declined,
         "next_step": "conversation_agent" if missing_fields else "gov_intelligence_agent",
     }
     if category_switched:
@@ -188,5 +209,7 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
         res["authority_name"] = None
         res["assigned_officer_tier"] = None
         res["first_appellate_authority"] = None
+        res["proof_prompted"] = False
+        res["proof_declined"] = False
 
     return res

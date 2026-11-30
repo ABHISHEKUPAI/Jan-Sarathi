@@ -18,6 +18,7 @@ class ChatTurnRequest(BaseModel):
 
     message: str = Field(min_length=1, max_length=5000)
     language: str = Field(default="en", max_length=10)
+    offer_proof: bool = False
 
 
 class StructuredFieldItem(BaseModel):
@@ -56,6 +57,7 @@ class ChatTurnResponse(BaseModel):
 
     reply: str
     intent: str
+    next_step: str | None = None
     citations: list[SourceCitation] = []
     complaint_draft: ComplaintDraftSummary | None = None
     action_required: str

@@ -54,6 +54,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   const [inputText, setInputText] = useState("");
   const [loading, setLoading] = useState(false);
   const [activeDraft, setActiveDraft] = useState<ComplaintDraftSummary | null>(null);
+  const [awaitingProof, setAwaitingProof] = useState(false);
 
   // Multimodal states: Camera & Voice (Input + TTS Voice Output)
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -341,6 +342,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
+      setAwaitingProof(response.next_step === "wait_for_proof");
       if (autoSpeak) {
         speakReply(response.reply, assistantMsg.id);
       }
@@ -554,6 +556,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
       };
 
       setMessages((prev) => [...prev, userMsg, assistantMsg]);
+      setAwaitingProof(turnResponse.next_step === "wait_for_proof");
       if (autoSpeak) {
         speakReply(
           turnResponse.reply_message,
@@ -627,6 +630,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
     setMessages((prev) => [...prev, tempUserMsg]);
 
     try {
+      const wasAwaitingProof = awaitingProof;
       const assessment = await api.vision.uploadEvidence(activeCase.id, file);
       const updatedMsgs = await api.cases.getMessages(activeCase.id);
       const lastMsg = updatedMsgs[updatedMsgs.length - 1];
@@ -639,6 +643,30 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
         setMessages([...updatedMsgs.slice(0, -1), enrichedLast]);
       } else {
         setMessages(updatedMsgs);
+      }
+
+      if (wasAwaitingProof && assessment.is_valid) {
+        setAwaitingProof(false);
+        const draftPrompt =
+          language === "hi"
+            ? "फ़ोटो साक्ष्य संलग्न किया गया है, कृपया शिकायत का प्रारूप तैयार करें।"
+            : "Photo proof attached, please proceed to draft the complaint.";
+        const draftResp = await api.cases.chat(activeCase.id, draftPrompt, language, false);
+        const assistantMsg: EnrichedMessage = {
+          id: "resp-proof-" + Date.now(),
+          case_id: activeCase.id,
+          content: draftResp.reply,
+          created_at: new Date().toISOString(),
+          citations: draftResp.citations,
+          role: "assistant",
+        };
+        setMessages((prev) => [...prev, assistantMsg]);
+        if (autoSpeak) {
+          speakReply(draftResp.reply, assistantMsg.id);
+        }
+        if (draftResp.complaint_draft && draftResp.complaint_draft.is_complete) {
+          setActiveDraft(draftResp.complaint_draft);
+        }
       }
     } catch (err) {
       console.error("Photo upload error", err);
@@ -945,6 +973,48 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
               </div>
             );
           })
+        )}
+
+        {/* Optional Proof Upload vs. Proceed Without Proof Actions */}
+        {awaitingProof && !activeDraft && (
+          <div className="max-w-2xl mx-auto my-2 p-3.5 bg-amber-50/90 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+            <div className="text-xs text-amber-950">
+              <span className="font-semibold">
+                {language === "hi"
+                  ? "प्रमाण जोड़ने से आपकी शिकायत की प्राथमिकता बढ़ जाती है।"
+                  : "Uploading photo proof increases your complaint's priority."}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={uploadingPhoto || loading}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-md shadow-2xs transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Camera className="w-3.5 h-3.5 text-amber-300" />
+                <span>
+                  {language === "hi" ? "फ़ोटो प्रमाण अपलोड करें" : "Upload Proof Photo"}
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={uploadingPhoto || loading}
+                onClick={() =>
+                  handleSendMessage(
+                    language === "hi"
+                      ? "नहीं, बिना फ़ोटो के ड्राफ्ट बनाएं"
+                      : "No, proceed without photo"
+                  )
+                }
+                className="inline-flex items-center space-x-1.5 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 text-xs font-medium px-3.5 py-2 rounded-md transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <span>
+                  {language === "hi" ? "नहीं, आगे बढ़ें" : "No, Proceed to Draft"}
+                </span>
+              </button>
+            </div>
+          </div>
         )}
 
         {/* Dedicated Single Active Complaint Petition Card (when formulated) */}

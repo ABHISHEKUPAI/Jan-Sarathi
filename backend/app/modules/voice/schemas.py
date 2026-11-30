@@ -25,6 +25,7 @@ class VoiceTurnResponse(BaseModel):
     audio_transcript: str = Field(..., description="Spoken input transcribed by Whisper")
     detected_language: str = Field(..., description="Detected language code")
     reply_message: str = Field(..., description="Assistant conversational response")
+    next_step: str | None = Field(None, description="Next pipeline action hint (e.g. 'wait_for_proof')")
     intent: str | None = Field(None, description="Classified intent")
     category: str | None = Field(None, description="Classified grievance category")
     missing_fields: list[str] = Field(
