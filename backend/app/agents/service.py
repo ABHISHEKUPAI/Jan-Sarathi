@@ -151,6 +151,7 @@ def execute_agentic_case_turn(
     citizen_approved: bool = False,
     raw_media_bytes: bytes | None = None,
     offer_proof: bool = False,
+    language_code: str | None = None,
 ) -> dict:
     """Execute a single conversational or approval turn through the LangGraph StateGraph."""
     # 1. Multi-tenant case ownership validation
@@ -186,11 +187,53 @@ def execute_agentic_case_turn(
         if existing_complaint.location_ward:
             extracted_entities["ward"] = existing_complaint.location_ward
 
+    resolved_lang = (
+        language_code
+        or (user.preferred_language if hasattr(user, "preferred_language") else None)
+        or "hi"
+    )
+    if resolved_lang.lower().startswith("hi"):
+        resolved_lang = "hi"
+    elif resolved_lang.lower().startswith("en"):
+        resolved_lang = "en"
+
+    # If the complaint on this case is already submitted/resolved, conclude immediately
+    if (
+        existing_complaint
+        and existing_complaint.external_grievance_id
+        and existing_complaint.status in (ComplaintStatus.SUBMITTED, ComplaintStatus.RESOLVED)
+    ):
+        concluded_reply = (
+            f"यह शिकायत पहले ही आधिकारिक रूप से दर्ज की जा चुकी है (पंजीकरण संख्या: {existing_complaint.external_grievance_id})। "
+            "कृपया ऊपर 'स्थिति देखें' (Track Status) से प्रगति जांचें या नई शिकायत के लिए नया केस शुरू करें।"
+            if resolved_lang == "hi"
+            else f"This grievance has already been officially registered (Registration ID: {existing_complaint.external_grievance_id}). "
+            "Please use 'Track Status' above to monitor progress, or start a new case for a different issue."
+        )
+        db.add(Message(case_id=case.id, content=concluded_reply))
+        db.commit()
+        return {
+            "reply_message": concluded_reply,
+            "next_step": "concluded",
+            "intent": "concluded",
+            "category": existing_complaint.category,
+            "missing_fields": [],
+            "requires_approval": False,
+            "draft_description": existing_complaint.description_draft,
+            "structured_fields": [],
+            "approval_hash": existing_complaint.payload_checksum_sha256,
+            "external_grievance_id": existing_complaint.external_grievance_id,
+            "assigned_officer_tier": existing_complaint.assigned_officer_tier,
+            "expected_days": existing_complaint.expected_resolution_days,
+            "citations": [],
+            "has_evidence": bool(existing_complaint.has_evidence),
+        }
+
     initial_state = {
         "case_id": str(case.id),
         "user_id": str(user.id),
         "raw_input": user_input,
-        "language_code": user.preferred_language if hasattr(user, "preferred_language") else "hi",
+        "language_code": resolved_lang,
         "category": existing_complaint.category if existing_complaint else None,
         "extracted_entities": extracted_entities,
         "citizen_approved": citizen_approved,

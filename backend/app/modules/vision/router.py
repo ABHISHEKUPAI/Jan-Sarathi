@@ -1,15 +1,17 @@
 """API Router for computer vision evidence analysis."""
 
+import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.rate_limiter import heavy_media_limiter
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
-from app.modules.cases.models import Case
+from app.modules.cases.models import Case, Message
 from app.modules.vision.schemas import CivicDefectVerification, ImageQualityAssessment
 from app.modules.vision.service import assess_image_quality, verify_civic_defect
 
@@ -97,6 +99,16 @@ async def upload_case_evidence(
     from app.agents.service import execute_agentic_case_turn
 
     effective_lang = (language or getattr(current_user, "preferred_language", "hi") or "hi").lower()
+    if not effective_lang.startswith("hi"):
+        recent_msgs = db.scalars(
+            select(Message.content)
+            .where(Message.case_id == case_id)
+            .order_by(Message.created_at.desc())
+            .limit(4)
+        ).all()
+        if any(re.search(r"[\u0900-\u097F]", msg or "") for msg in recent_msgs):
+            effective_lang = "hi"
+
     turn_input = (
         f"[फ़ोटो साक्ष्य संलग्न]: {image_file.filename}"
         if effective_lang.startswith("hi")
@@ -108,6 +120,7 @@ async def upload_case_evidence(
         case_id=case_id,
         user_input=turn_input,
         raw_media_bytes=content,
+        language_code="hi" if effective_lang.startswith("hi") else "en",
     )
 
     return assessment

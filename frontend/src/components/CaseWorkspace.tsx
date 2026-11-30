@@ -55,6 +55,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   const [loading, setLoading] = useState(false);
   const [activeDraft, setActiveDraft] = useState<ComplaintDraftSummary | null>(null);
   const [awaitingProof, setAwaitingProof] = useState(false);
+  const [evidenceRejected, setEvidenceRejected] = useState(false);
 
   // Multimodal states: Camera & Voice (Input + TTS Voice Output)
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -347,6 +348,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
       setMessages((prev) => [...prev, assistantMsg]);
       setAwaitingProof(response.next_step === "wait_for_proof");
+      setEvidenceRejected(false);
       if (autoSpeak) {
         speakReply(response.reply, assistantMsg.id);
       }
@@ -561,6 +563,7 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
       setMessages((prev) => [...prev, userMsg, assistantMsg]);
       setAwaitingProof(turnResponse.next_step === "wait_for_proof");
+      setEvidenceRejected(false);
       if (autoSpeak) {
         speakReply(
           turnResponse.reply_message,
@@ -622,11 +625,17 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
       }
     }
 
+    const hasRecentHindi = messages
+      .slice(-4)
+      .some((m) => /[\u0900-\u097F]/.test(m.content || ""));
+    const effectiveEvidenceLang: "en" | "hi" =
+      language === "hi" || hasRecentHindi ? "hi" : "en";
+
     const tempUserMsg: EnrichedMessage = {
       id: "photo-u-" + Date.now(),
       case_id: activeCase.id,
       content:
-        language === "hi"
+        effectiveEvidenceLang === "hi"
           ? `[फ़ोटो साक्ष्य संलग्न किया]: ${file.name}`
           : `[Attached Evidence Photo]: ${file.name}`,
       created_at: new Date().toISOString(),
@@ -635,7 +644,11 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
     try {
       const wasAwaitingProof = awaitingProof;
-      const assessment = await api.vision.uploadEvidence(activeCase.id, file, language);
+      const assessment = await api.vision.uploadEvidence(
+        activeCase.id,
+        file,
+        effectiveEvidenceLang
+      );
       const updatedMsgs = await api.cases.getMessages(activeCase.id);
       const lastMsg = updatedMsgs[updatedMsgs.length - 1];
 
@@ -653,8 +666,14 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
         setMessages(updatedMsgs);
       }
 
-      if (wasAwaitingProof && assessment.is_valid) {
-        setAwaitingProof(false);
+      if (!assessment.is_valid) {
+        setAwaitingProof(true);
+        setEvidenceRejected(true);
+      } else {
+        setEvidenceRejected(false);
+        if (wasAwaitingProof) {
+          setAwaitingProof(false);
+        }
       }
       await syncDraftFromCaseComplaints(activeCase.id);
     } catch (err) {
@@ -678,6 +697,9 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   const handleApproveAndSubmit = async (caseId: string, payloadChecksum: string) => {
     const approvalReceipt = await api.cases.approve(caseId, payloadChecksum, "Approved by citizen in portal");
 
+    setAwaitingProof(false);
+    setEvidenceRejected(false);
+
     if (activeDraft) {
       setActiveDraft({
         ...activeDraft,
@@ -686,17 +708,25 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
       });
     }
 
+    const hasRecentHindi = messages
+      .slice(-4)
+      .some((m) => /[\u0900-\u097F]/.test(m.content || ""));
+    const effectiveLang = language === "hi" || hasRecentHindi ? "hi" : "en";
+
     const regId = approvalReceipt.external_grievance_id || "RJ26...";
     const sysMsg: EnrichedMessage = {
       id: "sys-" + Date.now(),
       case_id: caseId,
       content:
-        language === "hi"
-          ? `आपकी शिकायत आधिकारिक रूप से दर्ज कर ली गई है।\n• आधिकारिक पंजीकरण संख्या: '${regId}'\n• स्थिति: Gateway Dispatched\n\nआप नीचे स्थिति देखें (Track Status) बटन से रीयल-टाइम प्रगति देख सकते हैं।`
-          : `Your grievance has been officially registered.\n• Registration ID: '${regId}'\n• Status: Gateway Dispatched\n\nYou can monitor live progress using the Track Status button below.`,
+        effectiveLang === "hi"
+          ? `आपकी शिकायत आधिकारिक रूप से दर्ज कर ली गई है और यह केस अब पूर्ण हो गया है।\n• आधिकारिक पंजीकरण संख्या: '${regId}'\n• स्थिति: Gateway Dispatched\n\nआप ऊपर 'स्थिति देखें' (Track Status) बटन से रीयल-टाइम प्रगति देख सकते हैं या नई समस्या के लिए नया केस बना सकते हैं।`
+          : `Your grievance has been officially registered and this case is now concluded.\n• Registration ID: '${regId}'\n• Status: Gateway Dispatched\n\nYou can monitor live progress using Track Status above, or start a new case for another issue.`,
       created_at: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, sysMsg]);
+    if (autoSpeak) {
+      speakReply(sysMsg.content, sysMsg.id, effectiveLang === "hi" ? "hi-IN" : "en-IN");
+    }
   };
 
   const handleConfirmResolved = async (complaintId: string) => {
@@ -928,6 +958,22 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
                             {m.evidenceAssessment.gps_longitude?.toFixed(4)}°E
                           </div>
                         )}
+
+                        {!m.evidenceAssessment.is_valid && (
+                          <div className="pt-1.5">
+                            <button
+                              type="button"
+                              disabled={uploadingPhoto || loading}
+                              onClick={() => fileInputRef.current?.click()}
+                              className="inline-flex items-center space-x-1.5 bg-amber-950/60 hover:bg-amber-900/60 text-amber-200 border border-amber-700/60 text-[11px] font-semibold px-2.5 py-1 rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Camera className="w-3 h-3" />
+                              <span>
+                                {language === "hi" ? "स्पष्ट फ़ोटो दोबारा अपलोड करें" : "Retake / Re-upload Photo"}
+                              </span>
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -964,12 +1010,16 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
           })
         )}
 
-        {/* Optional Proof Upload vs. Proceed Without Proof Actions */}
+        {/* Optional Proof Upload / Re-upload vs. Proceed Without Proof Actions */}
         {awaitingProof && !activeDraft && (
           <div className="max-w-2xl mx-auto my-2 p-3.5 bg-[#161a24] border border-amber-800/50 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="text-xs text-amber-200/90">
               <span className="font-medium">
-                {language === "hi"
+                {evidenceRejected
+                  ? language === "hi"
+                    ? "अपलोड की गई फ़ोटो अस्वीकार कर दी गई है। कृपया एक स्पष्ट फ़ोटो दोबारा अपलोड करें या बिना फ़ोटो के आगे बढ़ें।"
+                    : "The uploaded photo was rejected due to poor quality. Please re-upload a clearer photo or proceed without one."
+                  : language === "hi"
                   ? "प्रमाण जोड़ने से आपकी शिकायत की प्राथमिकता बढ़ जाती है।"
                   : "Uploading photo proof increases your complaint's priority."}
               </span>
@@ -983,7 +1033,13 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
               >
                 <Camera className="w-3.5 h-3.5 text-amber-300/85" />
                 <span>
-                  {language === "hi" ? "फ़ोटो प्रमाण अपलोड करें" : "Upload Proof Photo"}
+                  {evidenceRejected
+                    ? language === "hi"
+                      ? "फ़ोटो दोबारा अपलोड करें"
+                      : "Re-upload Photo"
+                    : language === "hi"
+                    ? "फ़ोटो प्रमाण अपलोड करें"
+                    : "Upload Proof Photo"}
                 </span>
               </button>
               <button
@@ -1055,9 +1111,18 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
         className="hidden"
       />
 
-      {/* Bottom Bar: Dark Minimal Input Container */}
+      {/* Bottom Bar: Dark Minimal Input Container (Concluded once submitted/resolved) */}
       <div className="p-3 sm:p-4 border-t border-zinc-800/90 bg-[#11151e] shrink-0">
-        {isRecording ? (
+        {activeDraft?.status === "submitted" || activeDraft?.status === "resolved" ? (
+          <div className="flex items-center justify-center space-x-2 bg-[#141923] border border-emerald-800/50 text-emerald-200/90 rounded-lg px-4 py-2.5 text-xs max-w-3xl mx-auto">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>
+              {language === "hi"
+                ? "शिकायत सफलतापूर्वक दर्ज हो चुकी है — यह केस पूर्ण हो गया है। नई शिकायत के लिए बाईं ओर 'नया केस' चुनें।"
+                : "Complaint registered — this case is concluded. Start a New Case from the sidebar for another issue."}
+            </span>
+          </div>
+        ) : isRecording ? (
           /* Active Voice Recording Bar */
           <div className="flex items-center justify-between bg-[#171d28] border border-zinc-700 text-zinc-100 rounded-lg px-4 py-2.5 text-xs max-w-3xl mx-auto">
             <div className="flex items-center space-x-2.5">
