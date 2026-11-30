@@ -291,6 +291,7 @@ export interface AdminComplaintItem {
   has_evidence: boolean;
   evidence_verified: boolean;
   evidence_confidence?: number | null;
+  upvote_count?: number;
   gps_latitude?: number | null;
   gps_longitude?: number | null;
   priority_score: number;
@@ -307,6 +308,35 @@ export interface AdminComplaintItem {
   is_stale_in_progress: boolean;
   is_repeated_unactioned: boolean;
   priority_factors: PriorityFactor[];
+}
+
+export interface SharedComplaint {
+  id: string;
+  category: string | null;
+  description: string;
+  location_address: string | null;
+  location_ward: string | null;
+  status: string;
+  external_grievance_id: string | null;
+  has_evidence: boolean;
+  evidence_verified: boolean;
+  upvote_count: number;
+  has_upvoted: boolean;
+  is_owner: boolean;
+  share_token: string;
+  submitted_at: string | null;
+  created_at: string;
+}
+
+export interface ShareLinkResponse {
+  complaint_id: string;
+  share_token: string;
+}
+
+export interface UpvoteToggleResponse {
+  complaint_id: string;
+  upvote_count: number;
+  has_upvoted: boolean;
 }
 
 export interface AdminComplaintEventItem {

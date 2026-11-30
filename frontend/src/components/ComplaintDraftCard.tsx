@@ -12,7 +12,10 @@ import {
   ChevronDown,
   ChevronUp,
   Trash2,
+  Share2,
+  Check,
 } from "lucide-react";
+import { api } from "../api";
 import type { ComplaintDraftSummary } from "../types/api";
 
 interface ComplaintDraftCardProps {
@@ -35,6 +38,33 @@ export const ComplaintDraftCard: React.FC<ComplaintDraftCardProps> = ({
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deletingChat, setDeletingChat] = useState(false);
   const [showFullDraft, setShowFullDraft] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
+
+  const handleShareIssue = async () => {
+    setSharing(true);
+    try {
+      const { share_token } = await api.complaints.share(draft.id);
+      const shareUrl = `${window.location.origin}/?issue=${encodeURIComponent(share_token)}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: "CivicOS Grievance",
+            text: "Support & upvote this civic issue so officials prioritize it:",
+            url: shareUrl,
+          });
+          return;
+        } catch {
+          // Fallback to clipboard if native share is dismissed
+        }
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      setTimeout(() => setShareCopied(false), 2500);
+    } finally {
+      setSharing(false);
+    }
+  };
 
   const isResolvedOrClosed = ["resolved", "closed"].includes(draft.status);
   const isTerminal = isResolvedOrClosed || draft.status === "rejected";
@@ -256,6 +286,23 @@ export const ComplaintDraftCard: React.FC<ComplaintDraftCardProps> = ({
             >
               <ExternalLink className="w-3.5 h-3.5" />
               <span>Track Progress</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={sharing}
+              onClick={handleShareIssue}
+              className="flex items-center justify-center space-x-1.5 bg-[#1d2432] hover:bg-[#263042] text-amber-200 border border-amber-700/60 text-xs font-medium px-3.5 py-2 rounded-md transition-colors cursor-pointer disabled:opacity-50"
+              title="Copy shareable link so other citizens can upvote this issue"
+            >
+              {sharing ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : shareCopied ? (
+                <Check className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Share2 className="w-3.5 h-3.5" />
+              )}
+              <span>{shareCopied ? "Link Copied!" : "Share & Upvote"}</span>
             </button>
 
             {isResolvedOrClosed && onDeleteChat && (

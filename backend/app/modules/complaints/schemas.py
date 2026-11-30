@@ -92,5 +92,42 @@ class ComplaintResponse(BaseModel):
     reopened_count: int = 0
     priority_override: int | None = None
     priority_override_reason: str | None = None
+    upvote_count: int = 0
+    share_token: str | None = None
     created_at: datetime
     updated_at: datetime
+
+
+class SharedComplaintResponse(BaseModel):
+    """Sanitized public view of a shared submitted complaint for community upvoting."""
+
+    id: UUID
+    category: str | None = None
+    description: str
+    location_address: str | None = None
+    location_ward: str | None = None
+    status: ComplaintStatus
+    external_grievance_id: str | None = None
+    has_evidence: bool = False
+    evidence_verified: bool = False
+    upvote_count: int = 0
+    has_upvoted: bool = False
+    is_owner: bool = False
+    share_token: str
+    submitted_at: datetime | None = None
+    created_at: datetime
+
+
+class ShareLinkResponse(BaseModel):
+    """Returned when generating or retrieving a share token for a complaint."""
+
+    complaint_id: UUID
+    share_token: str
+
+
+class UpvoteToggleResponse(BaseModel):
+    """Returned after toggling an upvote on a complaint."""
+
+    complaint_id: UUID
+    upvote_count: int
+    has_upvoted: bool

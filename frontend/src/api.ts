@@ -23,6 +23,9 @@ import type {
   OfficialNoticeItem,
   OfficialScorecardResponse,
   ReminderResponse,
+  ShareLinkResponse,
+  SharedComplaint,
+  UpvoteToggleResponse,
   User,
   UserRole,
   VoiceTranscriptionResponse,
@@ -152,6 +155,19 @@ export const api = {
       return request<GrievanceTrackingResponse>(`/complaints/${complaintId}/confirm-resolved`, {
         method: "POST",
         body: JSON.stringify({ note }),
+      });
+    },
+    share: async (complaintId: string): Promise<ShareLinkResponse> => {
+      return request<ShareLinkResponse>(`/complaints/${complaintId}/share`, {
+        method: "POST",
+      });
+    },
+    getShared: async (shareToken: string): Promise<SharedComplaint> => {
+      return request<SharedComplaint>(`/complaints/shared/${encodeURIComponent(shareToken)}`);
+    },
+    toggleUpvote: async (complaintId: string): Promise<UpvoteToggleResponse> => {
+      return request<UpvoteToggleResponse>(`/complaints/${complaintId}/upvote`, {
+        method: "POST",
       });
     },
   },

@@ -329,6 +329,18 @@ def compute_priority_score(
             )
         )
 
+    # 9. Community Upvotes
+    upvote_count = int(getattr(complaint, "upvote_count", 0) or 0)
+    if upvote_count > 0:
+        upvote_pts = min(25, upvote_count * 3)
+        factors.append(
+            PriorityFactor(
+                "community_upvotes",
+                f"{upvote_count} community upvote(s)",
+                upvote_pts,
+            )
+        )
+
     automated_score = sum(f.points for f in factors)
 
     if complaint.priority_override is not None:

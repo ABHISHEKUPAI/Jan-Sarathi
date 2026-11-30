@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BellRing,
   Camera,
+  ThumbsUp,
   CheckCircle2,
   Clock,
   Filter,
@@ -654,6 +655,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ user }) => {
                                 >
                                   <Camera className="w-3 h-3 mr-0.5" />
                                   Verified
+                                </span>
+                              )}
+                              {(item.upvote_count ?? 0) > 0 && (
+                                <span
+                                  title="Community Upvotes"
+                                  className="text-amber-300 inline-flex items-center text-[10px] font-semibold bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/60"
+                                >
+                                  <ThumbsUp className="w-3 h-3 mr-0.5" />
+                                  {item.upvote_count}
                                 </span>
                               )}
                             </div>

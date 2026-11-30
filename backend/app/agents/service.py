@@ -1,5 +1,6 @@
 """High-level service orchestrator for Jan Sarathi LangGraph agent runs."""
 
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -118,6 +119,8 @@ def sync_complaint_from_agent_state(
         complaint.external_grievance_id = state_dict["external_grievance_id"]
         complaint.status = ComplaintStatus.SUBMITTED
         complaint.submitted_at = now
+        if not complaint.share_token:
+            complaint.share_token = secrets.token_urlsafe(12)
         complaint.expected_completion_date = now.replace(microsecond=0) + timedelta(
             days=expected_days
         )

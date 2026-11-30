@@ -7,6 +7,7 @@ import { AuthModal } from "./components/AuthModal";
 import { AuthView } from "./components/AuthView";
 import { AdminAuthView } from "./components/admin/AdminAuthView";
 import { AdminDashboard } from "./components/admin/AdminDashboard";
+import { SharedIssueView } from "./components/SharedIssueView";
 import { api } from "./api";
 import type {
   Case,
@@ -26,6 +27,9 @@ export function App() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(() =>
     window.location.pathname.startsWith("/admin")
+  );
+  const [sharedIssueToken, setSharedIssueToken] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get("issue")
   );
 
   // Tracking View State
@@ -229,7 +233,18 @@ export function App() {
         onMarkAllRead={handleMarkAllRead}
       />
 
-      {!user ? (
+      {sharedIssueToken ? (
+        <SharedIssueView
+          shareToken={sharedIssueToken}
+          user={user}
+          language={language}
+          onRequireAuth={() => setIsAuthOpen(true)}
+          onBackToHome={() => {
+            setSharedIssueToken(null);
+            window.history.pushState({}, "", "/");
+          }}
+        />
+      ) : !user ? (
         isAdminRoute ? (
           <AdminAuthView
             onSuccess={handleAuthenticatedUser}
