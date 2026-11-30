@@ -195,6 +195,20 @@ export const api = {
         body: formData,
       });
     },
+    speak: async (text: string, language?: string): Promise<Blob> => {
+      const res = await fetch(`${API_BASE}/voice/speak`, {
+        method: "POST",
+        headers: {
+          ...getAuthHeader(),
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ text, language }),
+      });
+      if (!res.ok) {
+        throw new Error(`TTS request failed with status ${res.status}`);
+      }
+      return res.blob();
+    },
   },
 
   vision: {

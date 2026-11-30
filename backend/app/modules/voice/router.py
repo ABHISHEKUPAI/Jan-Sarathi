@@ -2,7 +2,7 @@
 
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.agents.service import execute_agentic_case_turn
@@ -10,8 +10,12 @@ from app.core.rate_limiter import heavy_media_limiter
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.models import User
-from app.modules.voice.schemas import VoiceTranscriptionResponse, VoiceTurnResponse
-from app.modules.voice.service import transcribe_audio_file
+from app.modules.voice.schemas import (
+    SpeechRequest,
+    VoiceTranscriptionResponse,
+    VoiceTurnResponse,
+)
+from app.modules.voice.service import synthesize_speech_bytes, transcribe_audio_file
 
 router = APIRouter(tags=["Voice & Audio Processing"])
 
@@ -116,4 +120,37 @@ async def voice_turn_endpoint(
         expected_days=agent_result.get("expected_days"),
         assigned_officer_tier=agent_result.get("assigned_officer_tier"),
         structured_fields=agent_result.get("structured_fields", []),
+    )
+
+
+@router.post(
+    "/voice/speak",
+    summary="Synthesize natural Hindi or English speech audio (MP3) for assistant replies",
+    dependencies=[Depends(heavy_media_limiter)],
+)
+async def synthesize_speech_endpoint(
+    payload: SpeechRequest,
+) -> Response:
+    """Convert assistant text into natural Indian English or Hindi MP3 audio."""
+    try:
+        audio_bytes = await synthesize_speech_bytes(
+            text=payload.text,
+            language=payload.language,
+        )
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Text-to-speech synthesis unavailable: {exc}",
+        ) from exc
+
+    if not audio_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No speakable text provided",
+        )
+
+    return Response(
+        content=audio_bytes,
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store"},
     )

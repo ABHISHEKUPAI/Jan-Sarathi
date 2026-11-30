@@ -91,6 +91,9 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   const isCancelledRef = useRef<boolean>(false);
   const streamRef = useRef<MediaStream | null>(null);
   const loadedCaseIdRef = useRef<string | null>(null);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const speakRequestSeqRef = useRef<number>(0);
 
   // Load message history and active draft on case change
   useEffect(() => {
@@ -191,6 +194,14 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
       }
+      if (audioPlayerRef.current) {
+        audioPlayerRef.current.pause();
+        audioPlayerRef.current = null;
+      }
+      if (audioUrlRef.current) {
+        URL.revokeObjectURL(audioUrlRef.current);
+        audioUrlRef.current = null;
+      }
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -198,15 +209,56 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
   }, []);
 
   const stopSpeech = () => {
+    speakRequestSeqRef.current += 1;
+    if (audioPlayerRef.current) {
+      audioPlayerRef.current.pause();
+      audioPlayerRef.current.currentTime = 0;
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
     setSpeakingMsgId(null);
   };
 
-  const speakReply = (text: string, msgId: string, langHint?: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const speakWithBrowserFallback = (
+    cleaned: string,
+    targetLang: string
+  ) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setSpeakingMsgId(null);
+      return;
+    }
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices || voices.length === 0) {
+      setSpeakingMsgId(null);
+      return;
+    }
+
     window.speechSynthesis.cancel();
+    window.setTimeout(() => {
+      const utterance = new SpeechSynthesisUtterance(cleaned);
+      utterance.lang = targetLang;
+      utterance.rate = 0.98;
+      const matchedVoice =
+        voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
+        voices.find((v) =>
+          v.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase())
+        );
+      if (matchedVoice) {
+        utterance.voice = matchedVoice;
+      }
+      utterance.onend = () => setSpeakingMsgId(null);
+      utterance.onerror = () => setSpeakingMsgId(null);
+      window.speechSynthesis.speak(utterance);
+    }, 60);
+  };
+
+  const speakReply = async (text: string, msgId: string, langHint?: string) => {
+    stopSpeech();
 
     const cleaned = text
       .replace(/https?:\/\/\S+/g, "")
@@ -217,27 +269,39 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
 
     const hasDevanagari = /[\u0900-\u097F]/.test(cleaned);
     const targetLang =
-      langHint ||
-      (hasDevanagari || language === "hi" ? "hi-IN" : "en-IN");
+      langHint || (hasDevanagari || language === "hi" ? "hi-IN" : "en-IN");
 
-    const utterance = new SpeechSynthesisUtterance(cleaned);
-    utterance.lang = targetLang;
-    utterance.rate = 0.98;
-
-    const voices = window.speechSynthesis.getVoices();
-    const matchedVoice =
-      voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
-    if (matchedVoice) {
-      utterance.voice = matchedVoice;
-    }
-
-    utterance.onstart = () => setSpeakingMsgId(msgId);
-    utterance.onend = () => setSpeakingMsgId(null);
-    utterance.onerror = () => setSpeakingMsgId(null);
-
+    const reqId = ++speakRequestSeqRef.current;
     setSpeakingMsgId(msgId);
-    window.speechSynthesis.speak(utterance);
+
+    try {
+      const mp3Blob = await api.voice.speak(cleaned, targetLang);
+      if (reqId !== speakRequestSeqRef.current) return;
+
+      const url = URL.createObjectURL(mp3Blob);
+      audioUrlRef.current = url;
+
+      if (!audioPlayerRef.current) {
+        audioPlayerRef.current = new Audio();
+      }
+      const audio = audioPlayerRef.current;
+      audio.src = url;
+      audio.onended = () => {
+        if (reqId === speakRequestSeqRef.current) {
+          setSpeakingMsgId(null);
+        }
+      };
+      audio.onerror = () => {
+        if (reqId === speakRequestSeqRef.current) {
+          setSpeakingMsgId(null);
+        }
+      };
+      await audio.play();
+    } catch (err) {
+      if (reqId !== speakRequestSeqRef.current) return;
+      console.warn("Neural TTS fallback to browser speechSynthesis:", err);
+      speakWithBrowserFallback(cleaned, targetLang);
+    }
   };
 
   // Helper to ensure an active case exists, auto-creating if needed
@@ -257,6 +321,9 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
     const userText = (textToSend || inputText).trim();
     if (!userText || loading) return;
 
+    if (!audioPlayerRef.current) {
+      audioPlayerRef.current = new Audio();
+    }
     setInputText("");
     setLoading(true);
 
@@ -676,11 +743,27 @@ export const CaseWorkspace: React.FC<CaseWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (!audioPlayerRef.current) {
+                audioPlayerRef.current = new Audio();
+              }
               if (autoSpeak) {
                 stopSpeech();
                 setAutoSpeak(false);
               } else {
                 setAutoSpeak(true);
+                const lastAsst = [...messages]
+                  .reverse()
+                  .find((m) => m.role === "assistant" || m.id.startsWith("resp-") || m.id.startsWith("voice-a-"));
+                if (lastAsst) {
+                  void speakReply(lastAsst.content, lastAsst.id);
+                } else {
+                  void speakReply(
+                    language === "hi"
+                      ? "जन सारथी वॉयस सहायक तैयार है।"
+                      : "Jan Sarathi voice assistant is active.",
+                    "welcome-tts"
+                  );
+                }
               }
             }}
             className={`inline-flex items-center space-x-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md border transition-colors cursor-pointer ${

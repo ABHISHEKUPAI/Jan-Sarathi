@@ -45,6 +45,48 @@ def get_whisper_model(model_size: str = "base", device: str = "cpu", compute_typ
     return _whisper_model
 
 
+_DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
+_VOICE_MAP = {
+    "hi": "hi-IN-SwaraNeural",
+    "en": "en-IN-NeerjaNeural",
+}
+
+
+def clean_text_for_speech(text: str) -> str:
+    """Strip URLs and markdown bullets so neural TTS reads naturally."""
+    cleaned = re.sub(r"https?://\S+", "", text)
+    cleaned = re.sub(r"[•*#`_]", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    return cleaned[:1800]
+
+
+async def synthesize_speech_bytes(
+    text: str,
+    language: str | None = None,
+) -> bytes:
+    """Synthesize natural Indian Hindi or English MP3 speech via edge-tts."""
+    cleaned = clean_text_for_speech(text)
+    if not cleaned:
+        return b""
+
+    use_hindi = False
+    if _DEVANAGARI_RE.search(cleaned):
+        use_hindi = True
+    elif language and language.strip().lower().startswith("hi"):
+        use_hindi = True
+
+    voice_name = _VOICE_MAP["hi" if use_hindi else "en"]
+
+    import edge_tts
+
+    communicator = edge_tts.Communicate(cleaned, voice_name)
+    chunks: list[bytes] = []
+    async for item in communicator.stream():
+        if item.get("type") == "audio" and item.get("data"):
+            chunks.append(item["data"])
+    return b"".join(chunks)
+
+
 def _run_whisper_transcribe(
     model,
     audio_path: str,

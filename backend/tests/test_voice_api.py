@@ -138,3 +138,24 @@ def test_transcribe_retries_without_vad_when_first_pass_empty():
     assert vad_flags == [True, False]
     assert res.is_silent is False
     assert res.transcript == "Streetlight broken in Ward 24"
+
+
+def test_voice_speak_endpoint_returns_mp3_audio(client):
+    """POST /api/v1/voice/speak returns MP3 audio bytes from neural TTS."""
+    from unittest.mock import AsyncMock
+
+    with patch(
+        "app.modules.voice.router.synthesize_speech_bytes",
+        new=AsyncMock(return_value=b"ID3dummyMP3audioBytes"),
+    ) as mock_tts:
+        res = client.post(
+            "/api/v1/voice/speak",
+            json={
+                "text": "आपकी शिकायत दर्ज हो गई है।",
+                "language": "hi-IN",
+            },
+        )
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("audio/mpeg")
+    assert res.content == b"ID3dummyMP3audioBytes"
+    mock_tts.assert_awaited_once()
