@@ -23,6 +23,10 @@ Piloting initially in **Jaipur, Rajasthan** (covering Jaipur Municipal Corporati
   - **Formulation Agent**: Synthesizes formal administrative complaint petitions citing Section 4 of the *Rajasthan Guaranteed Delivery of Public Services Act, 2011*.
   - **Human-In-The-Loop Approval Gate**: Enforces cryptographic SHA-256 consent verification (`payload_checksum_sha256`) before dispatch.
   - **Submission & Gateway Adapters**: Dispatches approved complaints and issues official 15-character Rajasthan grievance registration numbers (`RJ26...`).
+- **Community Issue Sharing & Upvoting**: Shareable public complaint links (`/?issue=<token>`) with citizen upvoting that boosts area and grievance priority scores.
+- **Government Official & Authority Command Console (`/admin`)**:
+  - Role-based access control (`official`, `authority_admin`) with area-wise priority ranking across wards and zones.
+  - Automated SLA breach & 24-hour inaction watchdog with Level-2 escalation, Rajasthan Sampark 181 auto-refiling, official accountability watchlist, and show-cause notices.
 - **Real-Time WebSocket Streaming (`/api/v1/ws/cases/{case_id}`)**:
   - Live agent status updates (`intent_agent`, `gov_intelligence_agent`, `rag_knowledge_agent`, `formulation_agent`).
   - Progressive token typing chunks (`MESSAGE_CHUNK`) for instant conversational feedback.
@@ -101,20 +105,45 @@ Piloting initially in **Jaipur, Rajasthan** (covering Jaipur Municipal Corporati
 
 ## Getting Started
 
-### One-Command Docker Start (Recommended)
+### Docker Setup (One-Command Start)
 
-The entire stack (PostgreSQL 17, FastAPI backend with automatic Alembic migrations & initial Jaipur demo data seeding, and React frontend on port `3000`) runs out of the box **without any `.env` file or external API keys**:
+The full stack (**PostgreSQL 17**, **FastAPI backend**, and **React + Nginx frontend** on port `3000`) runs out of the box **without a `.env` file or any external API keys**.
 
 ```bash
 git clone https://github.com/ABHISHEKUPAI/Jan-Sarathi.git
 cd Jan-Sarathi
+
+# Build and start all services in one command
 docker compose up --build
 ```
 
-Then open **`http://localhost:3000`** in your browser:
-- **Citizen Portal**: Click **One-Click Citizen Demo Login** (or register a new account).
-- **Government Authority Console** (`/admin`): Click **Government Official? Sign in to Authority Console** and use the one-click **Main Authority** or **Zone Official** demo logins.
-- Optional environment variables are documented in `.env.example` (`GROQ_API_KEY` is optional; voice transcription works locally via `faster-whisper` when unset).
+Or build first and start separately:
+
+```bash
+docker compose build
+docker compose up
+```
+
+> **Note on first build time:** The very first `docker compose build` / `docker compose up --build` typically takes **5–10 minutes** depending on your internet connection. This is expected because the backend image downloads and installs local AI, speech, and computer-vision dependencies (~250+ MB across `faster-whisper`, `ctranslate2`, `onnxruntime`, `av`, `opencv-python-headless`, and `langgraph`), and the frontend image installs npm dependencies and compiles the React/TypeScript bundle. Subsequent runs reuse Docker's cached layers and start in seconds.
+
+#### What Starts Automatically
+- **`postgres`** (`postgres:17`): Persistent PostgreSQL database with healthcheck.
+- **`backend`** (port `8000` internal): Waits for Postgres, automatically runs `alembic upgrade head`, idempotently seeds the Jaipur authority registry, Citizen Charter RAG corpus, official accounts, and initial demo cases via `app.db.bootstrap`, and starts FastAPI + the SLA escalation watchdog.
+- **`frontend`** (`ports: 3000:3000`): Serves the built React application via Nginx on **`http://localhost:3000`** and proxies `/api/` (REST + WebSockets) and `/health` to the backend.
+
+#### Using the App (`http://localhost:3000`)
+- **Citizen Portal (`/`)**: Click **One-Click Citizen Demo Login** to explore existing cases, or register a new citizen account.
+- **Authority Console (`/admin`)**: Click **Government Official? Sign in to Authority Console** and use the one-click **Main Authority** (Commissioner) or **Zone Official** demo logins.
+- **No Secret Keys Required**: All chat, RAG, photo quality/defect checks, tracking, community upvotes, and admin workflows run locally without API keys. Optional environment variables are documented in `.env.example` (if `GROQ_API_KEY` is unset, voice input falls back locally to `faster-whisper`).
+
+#### Useful Docker Commands
+```bash
+docker compose up -d --build   # Build and run in background
+docker compose ps              # Check container health
+docker compose logs -f backend # Stream backend & migration logs
+docker compose down            # Stop containers (keeps database volume)
+docker compose down -v         # Stop containers and reset database volume
+```
 
 ### Manual Local Setup
 
@@ -140,13 +169,20 @@ Then open **`http://localhost:3000`** in your browser:
 3. **Database Migrations & Official Seeds**:
    ```bash
    alembic upgrade head
-   python -m app.modules.admin.seed_data
+   python -m app.db.bootstrap
    ```
 
 4. **Run Development Server**:
    ```bash
    uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
    ```
+
+#### Frontend Setup
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
 ### Running Test Suite
 
@@ -156,7 +192,7 @@ source .venv/bin/activate
 pytest -v
 ```
 
-*All 190 unit, integration, multimodal end-to-end, and WebSocket tests passing.*
+*All 212 unit, integration, multimodal end-to-end, and WebSocket tests passing.*
 
 ---
 
