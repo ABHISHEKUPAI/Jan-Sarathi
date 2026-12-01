@@ -195,6 +195,7 @@ def _to_admin_item(
         has_evidence=complaint.has_evidence,
         evidence_verified=complaint.evidence_verified,
         evidence_confidence=complaint.evidence_confidence,
+        upvote_count=int(getattr(complaint, "upvote_count", 0) or 0),
         gps_latitude=complaint.gps_latitude,
         gps_longitude=complaint.gps_longitude,
         priority_score=score.effective_score,

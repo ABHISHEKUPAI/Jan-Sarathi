@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     Uuid,
     func,
     text,
@@ -318,6 +319,20 @@ class Complaint(Base):
     priority_override_reason: Mapped[str | None] = mapped_column(
         String(500),
         nullable=True,
+    )
+
+    upvote_count: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+
+    share_token: Mapped[str | None] = mapped_column(
+        String(64),
+        nullable=True,
+        unique=True,
+        index=True,
     )
 
     created_at: Mapped[datetime] = mapped_column(
@@ -635,3 +650,41 @@ class CitizenNotification(Base):
     user: Mapped["User"] = relationship()
     complaint: Mapped["Complaint"] = relationship()
     case: Mapped["Case"] = relationship()
+
+
+class ComplaintUpvote(Base):
+    """Tracks unique citizen upvotes on shared civic complaints."""
+
+    __tablename__ = "complaint_upvotes"
+    __table_args__ = (
+        UniqueConstraint("complaint_id", "user_id", name="uq_complaint_upvote_user"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+
+    complaint_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("complaints.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    complaint: Mapped["Complaint"] = relationship()
+    user: Mapped["User"] = relationship()

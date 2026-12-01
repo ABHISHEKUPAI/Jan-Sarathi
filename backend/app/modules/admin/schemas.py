@@ -57,6 +57,7 @@ class AdminComplaintItem(BaseModel):
     has_evidence: bool = False
     evidence_verified: bool = False
     evidence_confidence: float | None = None
+    upvote_count: int = 0
     gps_latitude: float | None = None
     gps_longitude: float | None = None
     priority_score: int

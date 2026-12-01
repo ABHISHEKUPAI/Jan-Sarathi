@@ -101,12 +101,30 @@ Piloting initially in **Jaipur, Rajasthan** (covering Jaipur Municipal Corporati
 
 ## Getting Started
 
-### Prerequisites
+### One-Command Docker Start (Recommended)
+
+The entire stack (PostgreSQL 17, FastAPI backend with automatic Alembic migrations & initial Jaipur demo data seeding, and React frontend on port `3000`) runs out of the box **without any `.env` file or external API keys**:
+
+```bash
+git clone https://github.com/ABHISHEKUPAI/Jan-Sarathi.git
+cd Jan-Sarathi
+docker compose up --build
+```
+
+Then open **`http://localhost:3000`** in your browser:
+- **Citizen Portal**: Click **One-Click Citizen Demo Login** (or register a new account).
+- **Government Authority Console** (`/admin`): Click **Government Official? Sign in to Authority Console** and use the one-click **Main Authority** or **Zone Official** demo logins.
+- Optional environment variables are documented in `.env.example` (`GROQ_API_KEY` is optional; voice transcription works locally via `faster-whisper` when unset).
+
+### Manual Local Setup
+
+#### Prerequisites
 - Python 3.12+
-- PostgreSQL 16 with `pgvector`
+- Node.js 20+
+- PostgreSQL 17
 - FFmpeg (for audio processing)
 
-### Backend Setup
+#### Backend Setup
 
 1. **Activate Virtual Environment**:
    ```bash

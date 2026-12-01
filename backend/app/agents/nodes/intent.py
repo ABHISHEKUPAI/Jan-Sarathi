@@ -187,6 +187,14 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
         if analysis.intent != "grievance_filing" and category:
             analysis.intent = "grievance_filing"
 
+    # When processing a media upload turn, preserve the active conversation language
+    # rather than letting the synthetic "[Photo Evidence Attached]: filename" text flip it.
+    effective_lang = (
+        state.get("language_code") or analysis.language or "hi"
+        if state.get("raw_media_bytes")
+        else (analysis.language or state.get("language_code", "hi"))
+    )
+
     res = {
         "intent": analysis.intent,
         "category": category,
@@ -197,7 +205,7 @@ def intent_agent_node(state: JanSarathiGraphState) -> dict:
         "is_ambiguous": is_ambiguous,
         "ambiguity_options": ambiguity_options,
         "active_corridor": matched_corridor or (active_corridor if is_ambiguous else None),
-        "language_code": analysis.language or state.get("language_code", "hi"),
+        "language_code": effective_lang,
         "proof_declined": proof_declined,
         "next_step": "conversation_agent" if missing_fields else "gov_intelligence_agent",
     }

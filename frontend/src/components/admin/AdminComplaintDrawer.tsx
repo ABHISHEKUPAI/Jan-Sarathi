@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BellRing,
   Camera,
+  ThumbsUp,
   CheckCircle2,
   Clock,
   FileText,
@@ -305,6 +306,11 @@ export const AdminComplaintDrawer: React.FC<AdminComplaintDrawerProps> = ({
                     {Math.round((detail.evidence_confidence || 0.7) * 100)}%)
                   </span>
                 )}
+                <span className="px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-800/60 text-[10px] font-semibold inline-flex items-center">
+                  <ThumbsUp className="w-3 h-3 mr-1" />
+                  {detail.upvote_count ?? 0}{" "}
+                  {(detail.upvote_count ?? 0) === 1 ? "Upvote" : "Upvotes"}
+                </span>
               </div>
 
               {/* Core metadata grid */}

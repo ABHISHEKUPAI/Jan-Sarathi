@@ -79,6 +79,19 @@ def get_current_user(
     return user
 
 
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Return the authenticated user if a valid Bearer token is present, else None."""
+    if credentials is None:
+        return None
+    try:
+        return get_current_user(credentials=credentials, db=db)
+    except HTTPException:
+        return None
+
+
 def _require_role(user: User, allowed_roles: tuple[UserRole, ...], detail: str) -> User:
     if user.role not in allowed_roles:
         raise HTTPException(
