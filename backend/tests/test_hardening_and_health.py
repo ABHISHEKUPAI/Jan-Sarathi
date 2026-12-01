@@ -111,3 +111,24 @@ def test_endpoint_rate_limiting_enforcement(client: TestClient):
     assert "Retry-After" in blocked_resp.headers
     assert int(blocked_resp.headers["Retry-After"]) > 0
     assert "Rate limit exceeded" in blocked_resp.json()["detail"]
+
+
+def test_settings_start_without_env_file_or_secret_keys(monkeypatch: pytest.MonkeyPatch):
+    """Verify backend configuration loads safely when .env and external API keys are absent."""
+    from app.core.config import Settings
+
+    for var in ("DATABASE_URL", "TEST_DATABASE_URL", "SECRET_KEY", "GROQ_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+
+    cfg = Settings(_env_file=None)
+    assert cfg.database_url.startswith("postgresql+psycopg://")
+    assert len(cfg.secret_key) >= 32
+    assert cfg.groq_api_key is None
+
+    # Also verify blank env strings fall back cleanly
+    monkeypatch.setenv("DATABASE_URL", "   ")
+    monkeypatch.setenv("SECRET_KEY", "")
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    cfg_blank = Settings(_env_file=None)
+    assert cfg_blank.database_url.startswith("postgresql+psycopg://")
+    assert len(cfg_blank.secret_key) >= 32
